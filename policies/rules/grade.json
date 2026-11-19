@@ -1,0 +1,104 @@
+{
+  "rule_set": "GRADE",
+  "version": "2026-11-16",
+  "grade_points": {
+    "A+": 4.5,
+    "A0": 4.0,
+    "B+": 3.5,
+    "B0": 3.0,
+    "C+": 2.5,
+    "C0": 2.0,
+    "D+": 1.5,
+    "D0": 1.0,
+    "F": 0.0
+  },
+  "source": [
+    "SKU-HAKCHIK-050",
+    "SKU-GRADE-003"
+  ],
+  "rules": [
+    {
+      "rule_id": "GPA-WEIGHTED",
+      "description": "평점평균 = 평점계 / 수강신청학점. FINALIZED 수강 기록만 사용, ONGOING 제외",
+      "source": [
+        "SKU-GRADE-008",
+        "SKU-HAKCHIK-050"
+      ]
+    },
+    {
+      "rule_id": "GPA-TRUNCATE",
+      "description": "소수점 둘째 자리까지 산출하고 셋째 자리 이하는 절사(반올림 아님). 예: 4.236 → 4.23",
+      "value": 2,
+      "source": [
+        "SKU-GRADE-008",
+        "SKU-FAQ-013"
+      ]
+    },
+    {
+      "rule_id": "GPA-F",
+      "description": "F는 수강신청학점(분모)에 포함하고 취득학점에서는 제외 (D0 이상 급제)",
+      "source": [
+        "SKU-HAKCHIK-050"
+      ]
+    },
+    {
+      "rule_id": "GPA-EXCLUDED",
+      "description": "gpa_excluded_reason이 있는 수강 기록(RETAKEN: 재수강으로 N/A 처리된 이전 성적, FORFEITED: 학점포기)은 평점·취득학점 계산에서 제외",
+      "source": [
+        "SKU-SUGANG-009",
+        "SKU-FAQ-014"
+      ]
+    },
+    {
+      "rule_id": "GPA-PNP",
+      "description": "P/NP 과목은 MVP 미지원 (DB grade_code에 없음)",
+      "source": [
+        "SKU-HAKCHIK-050",
+        "DEMO_ASSUMPTION"
+      ]
+    },
+    {
+      "rule_id": "RETAKE",
+      "description": "재수강은 C+(2.5) 이하 동일 학수번호 과목만, 과목당 2회, 학기당 6학점. 2017학년도 입학자부터 재수강 성적은 B+ 초과 불가. 이전 성적은 N/A로 대체",
+      "value": {
+        "max_grade_from_2017": "B+",
+        "max_credits_per_term": 6,
+        "max_times": 2
+      },
+      "source": [
+        "SKU-SUGANG-009"
+      ],
+      "note": "MVP는 수강신청을 하지 않으므로 판정하지 않고 성적 조회 시 재수강 표시(R)와 설명에만 사용"
+    },
+    {
+      "rule_id": "ACADEMIC-WARNING",
+      "check": "term_gpa < value AND NOT (registered_semesters >= 9 AND term_attempted_credits < 10)",
+      "value": 1.6,
+      "description": "학기 평점평균 1.6 미만이면 학사경고. 9차 학기 이상 등록자 중 10학점 미만 신청자는 제외",
+      "source": [
+        "SKU-HAKCHIK-053",
+        "SKU-WARN-002"
+      ]
+    },
+    {
+      "rule_id": "ACADEMIC-WARNING-DISMISSAL",
+      "description": "연속 3회 또는 통산 5회 학사경고 시 제적. 재수강으로 성적이 올라도 경고 기록·횟수는 유지",
+      "source": [
+        "SKU-WARN-003",
+        "SKU-FAQ-015"
+      ],
+      "note": "MVP는 제적 상태를 모델링하지 않고 안내만"
+    },
+    {
+      "rule_id": "ATTENDANCE-FAIL",
+      "check": "absences >= total_sessions * value",
+      "value": 0.25,
+      "description": "수업시간수 1/4 이상 결석 시 출석미달 낙제. total_sessions 데이터가 없으므로 MVP에서는 판정하지 않고 search_policy 설명만 제공",
+      "source": [
+        "SKU-GRADE-004",
+        "SKU-HAKCHIK-048",
+        "SKU-HAKCHIK-049"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,65 @@
+{
+  "rule_set": "SEAT",
+  "version": "2026-11-16",
+  "scope": "근거: 학술정보관 규정(2024. 9. 1. 규정집). 이용시간·연장·경고 등 운영 세칙은 공식 최신 출처가 없어 데모 가정",
+  "rules": [
+    {
+      "rule_id": "SEAT-ELIGIBLE-USER",
+      "check": "academic_status IN (ENROLLED, ON_LEAVE)",
+      "reason_code": "NOT_ELIGIBLE",
+      "message": "재학생과 휴학생이 학술정보관 시설을 이용할 수 있습니다.",
+      "source": [
+        "SKU-LIB-016"
+      ],
+      "note": "규정상 졸업생·교직원 등도 이용 자격이 있으나 데모 사용자는 학생만"
+    },
+    {
+      "rule_id": "SEAT-OPEN-HOURS",
+      "check": "06:00 <= demo_clock_time < 23:00",
+      "value": {
+        "open": "06:00",
+        "close": "23:00"
+      },
+      "reason_code": "OUT_OF_PERIOD",
+      "message": "자유열람실 운영시간(06:00~23:00)이 아닙니다.",
+      "source": [
+        "SKU-LIB-017"
+      ],
+      "note": "demo_clock_time은 서버 KST 현재 시각. Mock 승인·관리 패널에서 시간 검사를 끌 수 있음"
+    },
+    {
+      "rule_id": "SEAT-ONE-PER-STUDENT",
+      "check": "active seat count == 0",
+      "reason_code": "STUDENT_HAS_SEAT",
+      "message": "이미 사용 중인 좌석이 있습니다.",
+      "source": [
+        "DEMO_ASSUMPTION"
+      ]
+    },
+    {
+      "rule_id": "SEAT-AVAILABLE",
+      "check": "seat.enabled and room.enabled and no active assignment",
+      "reason_code": "SEAT_TAKEN",
+      "message": "선택한 좌석은 사용할 수 없습니다.",
+      "source": [
+        "DEMO_ASSUMPTION"
+      ]
+    }
+  ],
+  "info_only": [
+    {
+      "topic": "관내수칙",
+      "text": "학생증(출입증) 지참, 퇴실 시 개인 소지품 반출, 고성·잡담 등 금지",
+      "source": [
+        "SKU-LIB-019"
+      ]
+    },
+    {
+      "topic": "이용시간·연장",
+      "text": "1회 이용시간과 연장 규칙은 학술정보관 공지를 따른다. 데모는 반납 전까지 계속 사용하는 것으로 단순화",
+      "source": [
+        "DEMO_ASSUMPTION"
+      ]
+    }
+  ]
+}

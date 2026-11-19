@@ -1,0 +1,560 @@
+{
+  "rule_set": "SCHOLARSHIP",
+  "version": "2026-11-16",
+  "scope": "장학금 지급 규정 제10조의 성적기준을 장학금별로 규칙화. 판정 결과: ELIGIBLE(확인 가능한 조건 모두 충족, 본인 증빙 요건 없음) / NEEDS_VERIFICATION(확인 가능한 조건은 충족, 본인 신분·증빙 요건(extra_requirements)이 남음) / NOT_ELIGIBLE(확인 가능한 조건 중 하나라도 미충족). 학교의 선발·추천(selection)은 판정 결과에 영향을 주지 않고 메모로만 붙인다. 실제 선발·배정·지급은 범위 밖",
+  "application_methods": {
+    "AUTO_SELECTION": "신청 없이 학교가 선발. 에이전트는 기준 충족 여부만 알려주고 '신청 불필요'를 안내",
+    "PORTAL": "서경포탈 장학신청. apply_supported=true이면 에이전트가 승인 카드로 신청 대행",
+    "EMAIL": "증빙서류를 장학과 메일로 제출. 신청 대행 불가, 서류·제출처 안내",
+    "NOTICE": "학기별 공지로 별도 선발. 신청 대행 불가, 공지 확인 안내"
+  },
+  "apply_rule": "apply_scholarship은 application_method=PORTAL이고 apply_supported=true인 장학금에만 허용. 그 외는 APPLY_NOT_SUPPORTED와 신청 방법(SKU-FAQ-016)을 반환",
+  "common_rules": [
+    {
+      "rule_id": "SCH-NOT-ACADEMIC-WARNING",
+      "check": "basis_term_gpa >= value",
+      "value": 1.6,
+      "reason_code": "NOT_ELIGIBLE",
+      "message": "직전학기 학사경고자(평점평균 1.6 미만)는 장학생 선발대상에서 제외됩니다.",
+      "source": [
+        "SKU-SCHOLAR-010",
+        "SKU-SCHOLAR-011",
+        "SKU-WARN-002"
+      ]
+    },
+    {
+      "rule_id": "SCH-STATUS",
+      "check": "academic_status == ENROLLED",
+      "reason_code": "NOT_ELIGIBLE",
+      "message": "정규학기에 등록한 재학생만 대상입니다.",
+      "source": [
+        "SKU-SCHOLAR-008"
+      ]
+    },
+    {
+      "rule_id": "SCH-APPLICATION-WINDOW",
+      "applies_to": "PORTAL",
+      "check": "scholarships.application_start <= demo_date <= scholarships.application_end",
+      "reason_code": "OUT_OF_PERIOD",
+      "message": "장학금 신청기간이 아닙니다. 장학금은 소급하여 신청할 수 없습니다.",
+      "source": [
+        "SKU-SCHOLAR-009",
+        "SKU-FAQ-016"
+      ]
+    },
+    {
+      "rule_id": "SCH-NO-DUPLICATE",
+      "applies_to": "PORTAL",
+      "check": "no application for (student, scholarship)",
+      "reason_code": "DUPLICATE_APPLICATION",
+      "message": "이미 신청한 장학금입니다.",
+      "source": [
+        "DEMO_ASSUMPTION"
+      ]
+    }
+  ],
+  "scholarships": [
+    {
+      "rule_id": "SCH-MERIT",
+      "name": "성적우수장학금",
+      "application_method": "AUTO_SELECTION",
+      "apply_supported": false,
+      "checks": [
+        {
+          "check": "basis_term_earned_credits >= value",
+          "value": 15,
+          "message": "직전학기 취득학점이 15학점 이상이어야 합니다(8학기는 12학점).",
+          "source": [
+            "SKU-SCHOLAR-010"
+          ],
+          "exception": {
+            "if": "registered_semesters == 8",
+            "value": 12
+          }
+        },
+        {
+          "check": "basis_term_gpa >= value",
+          "value": 3.0,
+          "message": "직전학기 평점평균이 3.0 이상이어야 합니다.",
+          "source": [
+            "SKU-SCHOLAR-010"
+          ]
+        }
+      ],
+      "extra_requirements": [],
+      "selection": [
+        "학과(부)별 성적 70% + 토익 30% 순위 선발"
+      ],
+      "hide_in_summary": false,
+      "source": [
+        "SKU-SCHOLAR-010",
+        "SKU-SCHOLAR-T01",
+        "SKU-FAQ-016"
+      ]
+    },
+    {
+      "rule_id": "SCH-CORP",
+      "name": "법인장학금",
+      "application_method": "AUTO_SELECTION",
+      "apply_supported": false,
+      "checks": [
+        {
+          "check": "basis_term_gpa >= value",
+          "value": 3.5,
+          "message": "직전학기 평점평균이 3.5 이상이어야 합니다.",
+          "source": [
+            "SKU-SCHOLAR-010"
+          ]
+        }
+      ],
+      "extra_requirements": [],
+      "selection": [
+        "수시·정시 전형 전체 수석 입학자 대상"
+      ],
+      "hide_in_summary": false,
+      "source": [
+        "SKU-SCHOLAR-010",
+        "SKU-SCHOLAR-T01"
+      ]
+    },
+    {
+      "rule_id": "SCH-WORK",
+      "name": "교내근로장학금",
+      "application_method": "NOTICE",
+      "apply_supported": false,
+      "checks": [
+        {
+          "check": "basis_term_earned_credits >= value",
+          "value": 9,
+          "message": "직전학기 취득학점이 9학점 이상이어야 합니다.",
+          "source": [
+            "SKU-SCHOLAR-010"
+          ]
+        }
+      ],
+      "extra_requirements": [],
+      "selection": [
+        "근로 모집 공지 후 선발"
+      ],
+      "hide_in_summary": false,
+      "source": [
+        "SKU-SCHOLAR-010",
+        "SKU-SCHOLAR-T01"
+      ]
+    },
+    {
+      "rule_id": "SCH-MYEONHAK-A",
+      "name": "면학A장학금",
+      "application_method": "PORTAL",
+      "apply_supported": true,
+      "checks": [
+        {
+          "check": "registered_semesters <= value",
+          "value": 8,
+          "message": "정규 8학기 이내 재학생만 신청할 수 있습니다.",
+          "source": [
+            "SKU-FAQ-017"
+          ]
+        },
+        {
+          "check": "income_bracket == value",
+          "value": "BASIC_LIVELIHOOD",
+          "message": "국가장학금 소득구간이 기초생활수급으로 확인되어야 합니다.",
+          "source": [
+            "SKU-SCHOLAR-T01",
+            "SKU-FAQ-017"
+          ]
+        },
+        {
+          "check": "basis_term_earned_credits >= value",
+          "value": 12,
+          "message": "직전학기 취득학점이 12학점 이상이어야 합니다.",
+          "source": [
+            "SKU-SCHOLAR-010"
+          ]
+        },
+        {
+          "check": "basis_term_gpa >= value",
+          "value": 1.6,
+          "message": "직전학기 평점평균이 1.6 이상이어야 합니다.",
+          "source": [
+            "SKU-FAQ-017"
+          ]
+        }
+      ],
+      "extra_requirements": [],
+      "selection": [],
+      "hide_in_summary": false,
+      "source": [
+        "SKU-SCHOLAR-010",
+        "SKU-SCHOLAR-T01",
+        "SKU-FAQ-017"
+      ],
+      "note": "등록금 전액 장학이므로 다른 장학금과 이중수혜 불가(생활비성 근로·봉사장학 제외). income_bracket은 국가장학금 신청으로 산출된 값(데모는 가상 값)"
+    },
+    {
+      "rule_id": "SCH-MYEONHAK-B",
+      "name": "면학B장학금",
+      "application_method": "PORTAL",
+      "apply_supported": true,
+      "checks": [
+        {
+          "check": "income_bracket IN value",
+          "value": [
+            "BASIC_LIVELIHOOD",
+            "NEAR_POOR",
+            "Q1",
+            "Q2",
+            "Q3",
+            "Q4",
+            "Q5",
+            "Q6",
+            "Q7",
+            "Q8",
+            "Q9"
+          ],
+          "message": "국가장학금 소득구간이 산출되어 있어야 합니다(1~9구간 또는 기초·차상위).",
+          "source": [
+            "SKU-SCHOLAR-T01"
+          ]
+        },
+        {
+          "check": "basis_term_earned_credits >= value",
+          "value": 12,
+          "message": "직전학기 취득학점이 12학점 이상이어야 합니다.",
+          "source": [
+            "SKU-SCHOLAR-010"
+          ]
+        },
+        {
+          "check": "basis_term_gpa >= value",
+          "value": {
+            "Q1~Q9": 2.0,
+            "BASIC_LIVELIHOOD|NEAR_POOR": 1.6
+          },
+          "message": "소득 1~9구간은 직전학기 평점 2.0 이상, 기초생활수급·차상위는 학사경고 이상이어야 합니다.",
+          "source": [
+            "SKU-SCHOLAR-010"
+          ]
+        }
+      ],
+      "extra_requirements": [],
+      "selection": [],
+      "hide_in_summary": false,
+      "source": [
+        "SKU-SCHOLAR-010",
+        "SKU-SCHOLAR-T01"
+      ],
+      "note": "신청 일정은 학기별 공지(예: 5~6월). 데모 시드에는 면학A만 신청기간을 둔다"
+    },
+    {
+      "rule_id": "SCH-BOHUN",
+      "name": "보훈장학금",
+      "application_method": "EMAIL",
+      "apply_supported": false,
+      "checks": [
+        {
+          "check": "basis_term_earned_credits >= value",
+          "value": 9,
+          "message": "직전학기 취득학점이 9학점 이상이어야 합니다.",
+          "source": [
+            "SKU-SCHOLAR-010"
+          ]
+        }
+      ],
+      "extra_requirements": [
+        "국가유공자 등 (손)자녀 증빙(대학수업료등면제대상자 증명서, 가족관계증명서)"
+      ],
+      "selection": [],
+      "hide_in_summary": false,
+      "source": [
+        "SKU-SCHOLAR-010",
+        "SKU-FAQ-016"
+      ]
+    },
+    {
+      "rule_id": "SCH-SAETEO",
+      "name": "새터민장학금",
+      "application_method": "EMAIL",
+      "apply_supported": false,
+      "checks": [
+        {
+          "check": "basis_term_earned_credits >= value",
+          "value": 9,
+          "message": "직전학기 취득학점이 9학점 이상이어야 합니다.",
+          "source": [
+            "SKU-SCHOLAR-010"
+          ]
+        }
+      ],
+      "extra_requirements": [
+        "북한이탈주민 (자녀) 확인서 등 증빙"
+      ],
+      "selection": [],
+      "hide_in_summary": false,
+      "source": [
+        "SKU-SCHOLAR-010",
+        "SKU-FAQ-016"
+      ]
+    },
+    {
+      "rule_id": "SCH-IMPROVE",
+      "name": "성적향상장학금(서경CREOS)",
+      "application_method": "NOTICE",
+      "apply_supported": false,
+      "checks": [
+        {
+          "check": "basis_term_gpa - prior_term_gpa >= value",
+          "value": 0.5,
+          "message": "직전학기 평점평균이 그 이전 학기보다 0.5 이상 향상되어야 합니다.",
+          "source": [
+            "SKU-SCHOLAR-T01"
+          ]
+        },
+        {
+          "check": "basis_term_earned_credits >= value",
+          "value": 12,
+          "message": "직전학기 취득학점이 12학점 이상이어야 합니다.",
+          "source": [
+            "SKU-SCHOLAR-010"
+          ]
+        },
+        {
+          "check": "prior_term_gpa >= value",
+          "value": 1.6,
+          "message": "비교 대상 두 학기 모두 학사경고 이상이어야 합니다.",
+          "source": [
+            "SKU-SCHOLAR-010"
+          ]
+        }
+      ],
+      "extra_requirements": [],
+      "selection": [],
+      "hide_in_summary": false,
+      "source": [
+        "SKU-SCHOLAR-010",
+        "SKU-SCHOLAR-T01"
+      ],
+      "note": "규정의 '현재학기/직전학기'를 basis_term/prior_term으로 해석(데모 가정). 학사경고자는 CREOS CARE 이수 시 예외 심사(SKU-SCHOLAR-011)"
+    },
+    {
+      "rule_id": "SCH-HOPEPLUS",
+      "name": "희망플러스장학금(서경CREOS)",
+      "application_method": "PORTAL",
+      "apply_supported": false,
+      "checks": [
+        {
+          "check": "basis_term_gpa >= value",
+          "value": 1.6,
+          "message": "직전학기 평점 1.6 이상(입학 첫 학기 제외)",
+          "source": [
+            "SKU-FAQ-016"
+          ]
+        }
+      ],
+      "extra_requirements": [
+        "장애인 등록 증빙"
+      ],
+      "selection": [],
+      "hide_in_summary": false,
+      "source": [
+        "SKU-SCHOLAR-T01",
+        "SKU-FAQ-016"
+      ],
+      "note": "포털 신청형이지만 판정에 필요한 장애 등록 정보를 데모 DB에 두지 않으므로 신청 대행하지 않음"
+    },
+    {
+      "rule_id": "SCH-STAFFCHILD",
+      "name": "교직원자녀장학금",
+      "application_method": "NOTICE",
+      "apply_supported": false,
+      "checks": [
+        {
+          "check": "basis_term_earned_credits >= value",
+          "value": 9,
+          "message": "직전학기 취득학점이 9학점 이상이어야 합니다.",
+          "source": [
+            "SKU-SCHOLAR-010"
+          ]
+        }
+      ],
+      "extra_requirements": [
+        "본교 교직원의 직계자녀"
+      ],
+      "selection": [],
+      "hide_in_summary": false,
+      "source": [
+        "SKU-SCHOLAR-010",
+        "SKU-SCHOLAR-T01"
+      ]
+    },
+    {
+      "rule_id": "SCH-FAMILY",
+      "name": "가족사랑(형제)장학금",
+      "application_method": "NOTICE",
+      "apply_supported": false,
+      "checks": [
+        {
+          "check": "basis_term_earned_credits >= value",
+          "value": 9,
+          "message": "직전학기 취득학점이 9학점 이상이어야 합니다.",
+          "source": [
+            "SKU-SCHOLAR-010"
+          ]
+        }
+      ],
+      "extra_requirements": [
+        "본교에 형제·자매가 동시 재학"
+      ],
+      "selection": [],
+      "hide_in_summary": false,
+      "source": [
+        "SKU-SCHOLAR-010",
+        "SKU-SCHOLAR-T01"
+      ]
+    },
+    {
+      "rule_id": "SCH-FOREIGN",
+      "name": "외국인학생장학금",
+      "application_method": "NOTICE",
+      "apply_supported": false,
+      "checks": [
+        {
+          "check": "basis_term_gpa >= value",
+          "value": 2.0,
+          "message": "직전학기 평점평균 2.0 이상(교환학생은 학사경고 이상)",
+          "source": [
+            "SKU-SCHOLAR-010"
+          ]
+        }
+      ],
+      "extra_requirements": [
+        "외국인 학생(학술교류 협정 대학 학생 또는 순수외국인 전형 입학)"
+      ],
+      "selection": [],
+      "hide_in_summary": false,
+      "source": [
+        "SKU-SCHOLAR-010",
+        "SKU-SCHOLAR-T01"
+      ]
+    },
+    {
+      "rule_id": "SCH-GLOBAL",
+      "name": "글로벌인재장학금(서경Elite)",
+      "application_method": "NOTICE",
+      "apply_supported": false,
+      "checks": [
+        {
+          "check": "basis_term_gpa >= value",
+          "value": 4.0,
+          "message": "직전학기 평점평균 4.0 이상",
+          "source": [
+            "SKU-SCHOLAR-010"
+          ]
+        }
+      ],
+      "extra_requirements": [
+        "토익 900점 이상 성적표"
+      ],
+      "selection": [],
+      "hide_in_summary": false,
+      "source": [
+        "SKU-SCHOLAR-010",
+        "SKU-SCHOLAR-T01"
+      ]
+    },
+    {
+      "rule_id": "SCH-DEPT",
+      "name": "학과추천장학금",
+      "application_method": "NOTICE",
+      "apply_supported": false,
+      "checks": [
+        {
+          "check": "basis_term_earned_credits >= value",
+          "value": 12,
+          "message": "직전학기 취득학점이 12학점 이상이어야 합니다.",
+          "source": [
+            "SKU-SCHOLAR-010"
+          ]
+        }
+      ],
+      "extra_requirements": [],
+      "selection": [
+        "가정형편이 어려운 학생 중 학과(부) 추천"
+      ],
+      "hide_in_summary": false,
+      "source": [
+        "SKU-SCHOLAR-010",
+        "SKU-SCHOLAR-T01"
+      ]
+    },
+    {
+      "rule_id": "SCH-SPECIAL",
+      "name": "특별장학금",
+      "application_method": "NOTICE",
+      "apply_supported": false,
+      "checks": [
+        {
+          "check": "basis_term_earned_credits >= value",
+          "value": 9,
+          "message": "직전학기 취득학점이 9학점 이상이어야 합니다.",
+          "source": [
+            "SKU-SCHOLAR-010"
+          ]
+        }
+      ],
+      "extra_requirements": [],
+      "selection": [
+        "총장이 특별한 사유로 인정"
+      ],
+      "hide_in_summary": true,
+      "source": [
+        "SKU-SCHOLAR-010",
+        "SKU-SCHOLAR-T01"
+      ]
+    },
+    {
+      "rule_id": "SCH-LEESB",
+      "name": "이상복장학금",
+      "application_method": "NOTICE",
+      "apply_supported": false,
+      "checks": [
+        {
+          "check": "basis_term_earned_credits >= value",
+          "value": 12,
+          "message": "직전학기 취득학점이 12학점 이상이어야 합니다.",
+          "source": [
+            "SKU-SCHOLAR-010"
+          ]
+        }
+      ],
+      "extra_requirements": [],
+      "selection": [
+        "인재육성 추천"
+      ],
+      "hide_in_summary": false,
+      "source": [
+        "SKU-SCHOLAR-010",
+        "SKU-SCHOLAR-T01"
+      ]
+    }
+  ],
+  "fields": {
+    "extra_requirements": "학생 본인이 해당 여부를 판단·증빙하는 요건(신분, 가족관계, 증빙서류, 어학성적). 있으면 NEEDS_VERIFICATION",
+    "selection": "학교가 결정하는 선발·추천 절차. 판정 결과에 영향 없음. 요약에서 '기준 충족, 선발은 학교가 결정'으로 안내",
+    "hide_in_summary": "true이면 전체 일괄 판정 요약에서 생략(학생이 목표로 삼기 어려운 장학금). 단건 조회나 목록에서는 보임"
+  },
+  "summary_format": {
+    "order": [
+      "ELIGIBLE",
+      "NEEDS_VERIFICATION",
+      "NOT_ELIGIBLE"
+    ],
+    "groups": [
+      "기준을 충족한 장학금(신청 방법·선발 메모 포함)",
+      "해당되면 받을 수 있는 장학금(증빙 필요, 한 줄로 묶음)",
+      "이번에는 어려운 장학금(미충족 이유만 짧게)"
+    ],
+    "closing": "대신 신청할 수 있는 장학금(PORTAL·apply_supported)이 있는지로 마무리"
+  }
+}

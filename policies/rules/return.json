@@ -1,0 +1,55 @@
+{
+  "rule_set": "RETURN",
+  "version": "2026-11-16",
+  "scope": "일반 복학(온라인 신청). 군제대 복학은 이메일·방문 제출이므로 안내만",
+  "rules": [
+    {
+      "rule_id": "RETURN-STATUS",
+      "check": "academic_status == ON_LEAVE",
+      "reason_code": "NOT_ELIGIBLE",
+      "message": "휴학 중인 학생만 복학을 신청할 수 있습니다.",
+      "source": [
+        "SKU-HAKCHIK-031",
+        "SKU-FAQ-010"
+      ]
+    },
+    {
+      "rule_id": "RETURN-APPLICATION-WINDOW",
+      "check": "term.leave_return_apply_start <= demo_date <= term.quarter_line_date",
+      "reason_code": "OUT_OF_PERIOD",
+      "message": "복학 신청 기간이 아닙니다. 복학은 학기 개시 후 수업일수 1/4선까지만 가능합니다.",
+      "source": [
+        "SKU-HAKCHIK-031",
+        "SKU-FAQ-007",
+        "SKU-FAQ-012"
+      ],
+      "note": "시작일은 학사일정 정규 신청 시작일, 마감은 academic_terms.quarter_line_date(수업일수 1/4선)"
+    },
+    {
+      "rule_id": "RETURN-NO-ACTIVE-APPLICATION",
+      "check": "no PENDING/APPROVED application for (student, target_term)",
+      "reason_code": "DUPLICATE_APPLICATION",
+      "message": "해당 학기에 이미 접수되었거나 승인된 휴·복학 신청이 있습니다. 같은 학기 안에서 휴학과 복학은 번복할 수 없습니다.",
+      "source": [
+        "SKU-FAQ-008"
+      ]
+    }
+  ],
+  "info_only": [
+    {
+      "topic": "미복학 제적",
+      "text": "휴학기간 만료 후 복학하거나 재휴학하지 않으면 제적된다. 수업일수 1/4이 지난 학생은 제적된다. MVP는 제적 상태를 모델링하지 않고 안내만 한다.",
+      "source": [
+        "SKU-HAKCHIK-031",
+        "SKU-FAQ-012"
+      ]
+    },
+    {
+      "topic": "복학 후 등록",
+      "text": "복학 신청 후 지정된 등록 기간에 등록금을 납부하고 수강신청을 해야 한다.",
+      "source": [
+        "SKU-FAQ-010"
+      ]
+    }
+  ]
+}
