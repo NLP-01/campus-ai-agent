@@ -125,3 +125,27 @@ def agent_parts():
     from backend.agent.conversation import SessionOwner
     events = []
     return SessionOwner("fictional-session", 1), FakeModel(), FakeTools(events), FakeApproval(events), FakeContext()
+
+
+# --- B-01/B-02 DB fixtures -------------------------------------------------
+
+def dump_db(path):
+    """Return every user table's rows (ordered by first column) keyed by table name."""
+    import sqlite3
+    conn = sqlite3.connect(path)
+    try:
+        names = [r[0] for r in conn.execute(
+            "SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' ORDER BY name")]
+        return {n: conn.execute(f'SELECT * FROM "{n}" ORDER BY 1').fetchall() for n in names}
+    finally:
+        conn.close()
+
+
+@pytest.fixture
+def db_path(tmp_path):
+    return tmp_path / "campus.db"
+
+
+@pytest.fixture
+def dump():
+    return dump_db

@@ -25,8 +25,8 @@
 
 | ID | 항목 | 우선순위 | 주차 | 선행 |
 |---|---|---|---|---|
-| B-01 | SQLite DDL 13개 테이블(`library_operation_days` 포함), SQLAlchemy 엔진 설정 (`foreign_keys`, `BEGIN IMMEDIATE`, `busy_timeout`) | P0 | 1 | — |
-| B-02 | 시드 데이터 (학생 13~15명: 휴·복학·장학·학사경고·재수강·8학기 시나리오, 학기 3개 학사일정·성적발표일, 장학금 16종(규칙 JSON과 1:1), 휴학생의 반영된 휴학 신청 기록, 열람실 공휴일·24시간 개방일)와 리셋 스크립트. 시드 검증: `rule_id` 집합 일치, 휴학생마다 반영된 휴학 신청 존재 | P0 | 1 | B-01 |
+| B-01 | **(완료)** SQLite DDL 13개 테이블(`library_operation_days` 포함), SQLAlchemy 엔진 설정 (`foreign_keys`, `BEGIN IMMEDIATE`, `busy_timeout`). 테스트: `tests/unit/test_db_schema.py`·`test_db_session.py` | P0 | 1 | — |
+| B-02 | **(완료)** 시드 데이터 (학생 13~15명: 휴·복학·장학·학사경고·재수강·8학기 시나리오, 학기 3개 학사일정·성적발표일(+ 입학·휴학 참조용 이전 학기 2022-2~2025-2, 수강 기록 없음), 장학금 16종(규칙 JSON과 1:1), 휴학생의 반영된 휴학 신청 기록, 열람실 공휴일·24시간 개방일)와 리셋 스크립트. 시드 검증: `rule_id` 집합 일치, 휴학생마다 반영된 휴학 신청 존재. 리셋은 DB만(`demo_date` 복원은 P-03). 테스트: `tests/integration/test_seed_contents.py`·`test_reset.py`, `tests/unit/test_seed_validation.py` | P0 | 1 | B-01 |
 | B-03 | 규칙 JSON 5종(`policies/rules/`) 검토·확정 — 학교 FAQ·학사일정 반영 완료. 남은 데모 가정 값(2026-1 신청기간, 2027-1 개강일·1/4선) 팀 합의, `source` 검증 테스트 | P0 | 1 | — |
 
 ### 2.2 업무 서비스 (S)
@@ -77,7 +77,7 @@
 |---|---|---|---|---|
 | P-01 | 데모 로그인·세션, 메뉴용 조회 API 13개 | P0 | 2 | S-* |
 | P-02 | 채팅 API, 승인 API (응답 형식, `invalidate` 필드) | P0 | 3 | A-01, G-02 |
-| P-03 | Mock 승인·관리 API (지도교수·학과장 역할 승인/반려, `demo_date` 변경, 열람실 운영일 예외·운영 검사 토글, 리셋) | P1 | 3 | S-04, B-02 |
+| P-03 | Mock 승인·관리 API (지도교수·학과장 역할 승인/반려, `demo_date` 변경, 열람실 운영일 예외·운영 검사 토글, 리셋 — B-02의 DB 리셋에 `demo_date` 기본값 복원을 더함) | P1 | 3 | S-04, B-02 |
 
 ### 2.7 프론트 (F)
 
