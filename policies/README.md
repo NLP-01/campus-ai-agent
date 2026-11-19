@@ -14,9 +14,9 @@
 | sku_library.md | 학술정보관 규정 | 24 | SKU-LIB- |
 | sku_readmission_bylaw.md | 재입학에 관한 시행세칙 (2026학년도 요람) | 8 | SKU-READMIT- |
 | sku_faq_leave_return.md | 휴·복학 운영 안내 | 12 | SKU-FAQ-001~012 |
-| sku_faq_academic.md | 성적·장학·출결 운영 안내 | 8 | SKU-FAQ-013~020 |
+| sku_faq_academic.md | 성적·장학·출결·열람실 운영 안내 | 9 | SKU-FAQ-013~021 |
 
-합계 243개 (규정 223 + 운영 안내 20).
+합계 244개 (규정 223 + 운영 안내 21).
 
 ## 형식
 - `.md`: 사람이 읽는 원본. 조항마다 `## 제N조(제목)` + 메타 주석
@@ -42,11 +42,11 @@ docs = [f"{c['section']} {c['text']}" for c in chunks]   # 제목을 본문 앞�
 ## rules/ — Rule Engine 판정 기준
 | 파일 | 내용 |
 |---|---|
-| leave.json | 일반휴학·재휴학 (1회 1학기, 연속 4학기, 통산 10학기, 입학·편입·재입학 학기 불가, 학사일정 신청 시작~개시 90일, 중복·번복 불가) |
+| leave.json | 일반휴학·재휴학 (1회 1학기, 연속 4학기, 통산 10학기, 입학·편입·재입학 학기 불가, 일반휴학은 신청 시작~개시 90일·재휴학은 정규 신청기간만, 중복·번복 불가) |
 | return.json | 복학 (휴학 상태, 학사일정 신청 시작~수업일수 1/4선, 중복·번복 불가) |
-| scholarship.json | 공통 규칙 + 장학금 15종 (신청 방법 AUTO_SELECTION/PORTAL/EMAIL/NOTICE, 판정 ELIGIBLE/NOT_ELIGIBLE/NEEDS_VERIFICATION) |
+| scholarship.json | 공통 규칙(학사경고·대상 학기 재학·정규학기 8학기 이내·기간·중복) + 장학금 16종 (신청 방법 AUTO_SELECTION/PORTAL/EMAIL/NOTICE, 판정 ELIGIBLE/NEEDS_VERIFICATION/PENDING_GRADES/NOT_ELIGIBLE, 파생값 target_semester_no·basis_term 정의) |
 | grade.json | 평점 환산·소수 셋째 자리 절사, 재수강·학점포기 제외, 학사경고(9학기 이상 10학점 미만 예외), 출석미달(설명용) |
-| seat.json | 이용 자격(재학·휴학생)·자유열람실 06:00~23:00(학술정보관 규정) + 1인 1좌석 등 데모 가정 |
+| seat.json | 이용 자격(재학·휴학생), 휴관일(토·일·공휴일, 운영일 예외는 DB `library_operation_days`), 자유열람실 06:00~23:00(시험기간 24시간 개방 가능) + 1인 1좌석 등 데모 가정 |
 
 - 각 규칙의 `source`는 `chunks.jsonl`의 `policy_id`. 규정에 없는 값은 `DEMO_ASSUMPTION`.
 - 판정 결과를 반환할 때 `source`를 함께 돌려주면 GPT가 근거 조항을 인용할 수 있다.
