@@ -25,6 +25,8 @@ DTO는 [data-model.md](../data-model.md), 진행은 [agent-engine.md](agent-engi
 CatalogSnapshot은 변경 불가능한 버전 스냅샷이며 공개 schemas와 name/namespace별 descriptor를 함께 가진다.
 입력·메타데이터를 따로 생성해 공개 이름과 실행 핸들러가 어긋나지 않게 한다.
 descriptor는 namespace=campus, name, requires_approval(bool), 검증기 참조를 가진다.
+descriptor는 불변 메타데이터이며 복사해도 검증기/서비스 참조의 동일성을 유지한다.
+JSON schemas·arguments·payload는 깊은 복사하되 검증기가 결속된 서비스 객체를 복제하지 않는다.
 선택적 activity_label이 있으면 학생용 도구 activity에 사용하고, 없으면 해당 표시를 생략한다.
 쓰기는 execute_read로 호출할 수 없고, A-01에 범용 execute/write 핸들러를 전달하지 않는다.
 카탈로그는 턴 시작에 snapshot하고 승인 후 같은 턴에서도 유지한다. 새 턴은 새 snapshot을 받는다.
@@ -53,7 +55,8 @@ ToolResult.code는 공급자가 확정한 결과 분류이고 payload는 원 서
   A-01.resume에 action_id만 넘긴다. resolve가 G 저장 상태에서 신뢰된 결과를 조회한다.
 - 브라우저가 보낸 status/result나 GPT 문장으로 TrustedDecision을 만들지 않는다.
 - supersede는 chat text 승인과 무관한 초안 수명 정리다. 이미 CONFIRMED인 업무를 취소/재실행하지 않는다.
-  새 메시지와 G 결정이 경합해 이미 terminal이면 G의 실제 결과를 연결하고 미실행 tail만 닫는다.
+  새 메시지와 G 결정이 경합해 이미 terminal이면 G의 실제 결과를 보류 호출에 연결한다.
+  같은 배치의 읽기는 이미 완료돼 있으므로 결과를 보존하고 재실행하지 않는다.
 - 만료 도구 결과는 DB_SPEC의 EXPIRED이고, P의 410/DRAFT_EXPIRED와 별도다.
 - 실패/재조회 불일치라면 G의 실패 payload를 소비한다. A-01이 성공이나 검증 결과를 생성하지 않는다.
 - G 연결이 없으면 쓰기 경로는 안전한 미실행 notice로 중단한다. 가짜 승인/자동 실행으로 대체하지 않는다.
@@ -69,7 +72,10 @@ supersede의 정리 완료는 동일 correlation의 in-flight prepare 종료를 
 나중 prepare의 PREPARED 생성을 거부하는 fencing을 포함한다. 현재 조회 결과가 비었다는
 사실만으로 성공을 반환하지 않는다. G는 이를 기존 단일 프로세스 조정/초안 상태로 보장하며
 이번 기능에서 새 DB 테이블·컬럼을 요구하지 않는다.
-정리 실패는 상위에 안전하게 반환해 G/P 재조정 대상임을 알린다. A-01이 DB를 직접 보정하거나
+정리 실패는 ClearResult/ResetResult의 cleanup_status=incomplete와 cleanup_failures로
+상위에 반환해 G/P 재조정 대상임을 알린다. 각 실패는 원 correlation과 안전한 기존 code 또는 None만 가진다.
+한 실패 후에도 나머지 참조의 정리를 시도하며 G 미연결/완료 미확인도 실패에 포함한다.
+대상이 없으면 G 호출 없이 complete다. A-01이 DB를 직접 보정하거나
 삭제된 대화를 복원하지 않는다. 재시작의 PREPARED 만료는 G/P 시작 절차의 필수 책임이다.
 외부 부작용의 원자성·실행 취소는 G/S 계약이며 메모리 lease가 이를 대신하지 않는다.
 
