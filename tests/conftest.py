@@ -117,3 +117,11 @@ def signing_key():
 def utc_clock():
     from datetime import datetime, timezone
     return lambda: datetime.now(timezone.utc)
+
+
+@pytest.fixture
+def agent_parts():
+    from agent_fakes import FakeModel, FakeTools, FakeApproval, FakeContext
+    from backend.agent.conversation import SessionOwner
+    events = []
+    return SessionOwner("fictional-session", 1), FakeModel(), FakeTools(events), FakeApproval(events), FakeContext()

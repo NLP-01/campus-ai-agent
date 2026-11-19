@@ -5,12 +5,18 @@
 **Date**: 2026-11-19 | **Spec**: [spec.md](spec.md)
 **Input**: `specs/002-agent-tool-loop/spec.md`
 
+**Implementation status**: Complete — 2026-11-19, 54/54 작업. 전체 오프라인 241 passed, 1 skipped.
+실제 학사 서비스·G 초안 DB·REST/프론트 합류 성공을 의미하지 않는다.
+
 ## Summary
 
 A-04의 완료 응답을 소비하는 비동기 Orchestrator와 세션별 메모리 대화를 설계한다.
 배치 output 전체와 호출별 결과 슬롯을 보존하고, 한 사용자 턴의 개별 요청 8개 제한을
 승인 재개까지 유지한다. 쓰기는 실행 포트를 두지 않고 G의 prepare/결정 결과와 연결한다.
+같은 배치의 유효 읽기를 상대 순서대로 모두 실행한 뒤 첫 쓰기를 준비하며, raw output과 결과 슬롯은
+원래 호출 순서에 고정한다. 승인 재개는 이미 완료된 같은 배치 읽기를 재실행하지 않는다.
 삭제·로그아웃은 세대 무효화를 먼저 수행해 늦은 결과의 재게시와 후속 실행을 차단한다.
+초기화는 ClearResult/ResetResult로 메모리 삭제 완료와 외부 정리 완료/미완료를 구분하고 실패 참조를 반환한다.
 실제 REST·업무 도구·초안 DB·공통 재시도/로그는 후속 A-02/A-03/G/S/P/F에 남긴다.
 
 ## Technical Context
@@ -66,9 +72,9 @@ specs/002-agent-tool-loop/
 └── checklists/requirements.md
 ```
 
-`tasks.md`는 다음 speckit-tasks 단계에서 생성하며 이번 명령에서 만들지 않는다.
+`tasks.md`는 I1/U1 보완 및 실제 구현·검증 결과를 반영했다. 상세 근거는 quickstart.md를 따른다.
 
-### Source Code (repository root, 구현 예정)
+### Source Code (repository root, 구현 완료)
 
 ```text
 backend/agent/
@@ -96,7 +102,7 @@ tests/
 
 **Structure Decision**: 상위 설계의 orchestrator.py/conversations.py/conversation.py 이름을 따른다.
 ports.py는 외부 기능을 대체 구현하지 않는 표준 Protocol 경계다. 전체 tool_registry/tool_schemas와
-approval_gate 구현 파일은 A-02/G 작업에 남긴다. 위 소스/테스트 파일은 아직 생성하지 않았다.
+approval_gate 구현 파일은 A-02/G 작업에 남긴다. 위 소스/테스트 파일을 생성하고 가짜 포트로 인수했다.
 
 ## Phase 0: Research 완료
 
@@ -120,10 +126,10 @@ approval_gate 구현 파일은 A-02/G 작업에 남긴다. 위 소스/테스트 
 
 | 요구사항 | 핵심 설계·검증 |
 |---|---|
-| FR-001·014~015 | SessionOwner·ConversationStore, 교차 세션 NOT_FOUND·초기화 SC-003 |
-| FR-002~003·006 | BatchFrame·CallSlot, 순차 조회/서비스 결과 보존 SC-001 |
+| FR-001·014~015 | SessionOwner·ConversationStore·ClearResult/ResetResult, 교차 세션 NOT_FOUND·초기화 SC-003 |
+| FR-002~003·006 | BatchFrame·CallSlot, 읽기 우선 실행/원순서 결과·서비스 결과 보존 SC-001 |
 | FR-004~005 | ToolAccess 검증·ordinal 1~8·overflow 결과 SC-002·006 |
-| FR-007~010·016 | PendingApproval·ApprovalPort·ResumeReceipt, 중단/재개 SC-004 |
+| FR-007~010·016 | PendingApproval·ApprovalPort·ResumeReceipt·CleanupFailure, 중단/재개·정리 실패 분리 SC-004·006 |
 | FR-011·020 | raw output+원순서 결과·공개 projection, A-04 wire 계약 SC-005 |
 | FR-012~013 | ContextProvider 매 호출·무절단 메모리 SC-003·005 |
 | FR-017~019 | 실패 체크포인트·busy/lease·재시도 없음 SC-006 |
@@ -133,4 +139,5 @@ approval_gate 구현 파일은 A-02/G 작업에 남긴다. 위 소스/테스트 
 
 구현 순서는 DTO/포트 → 저장소/생명주기 → 읽기 루프/예산 → 승인 중단·재개 →
 오류/무효화 경합 → 전체 오프라인 검증으로 나눈다. 각 단계의 테스트를 먼저 작성한다.
-이번 계획 완료는 기능 구현·테스트 통과를 뜻하지 않는다. 명세·체크리스트·A-04 코드는 변경하지 않는다.
+위 순서로 구현·검증을 완료했다. 요구사항 품질 체크리스트와 A-04 코드는 변경하지 않았다.
+ConversationView의 카드 갱신 실패 반환과 카드 연결 검증은 계약에 먼저 명시한 뒤 구현했다.

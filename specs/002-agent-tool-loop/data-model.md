@@ -81,7 +81,10 @@ raw output을 projection으로 다시 만들지 않는다. 슬롯이 모두 닫�
 
 첫 등록된 write 위치는 인자 검사 전에 확정한다. 첫 write가 잘못된 인자/사전 거절이어도
 후속 write는 카드 대상이 되지 않는다. ordinal 9+ 결과가 extra-write/invalid 처리보다 우선한다.
-HELD 뒤 READY reads는 승인 결정까지 실행하지 않는다. 이미 정해진 invalid/extra-write/overflow 결과는 유지한다.
+유효한 읽기는 원래 위치와 무관하게 상대 순서대로 먼저 완료하고 첫 write를 준비한다.
+HELD 시 같은 배치에 READY read는 없으며, 이미 정해진 read/invalid/extra-write/overflow 결과는 유지한다.
+ordinal은 실행 순서가 아니라 원래 호출 순서에 고정한다. 읽기 단계의 선택 장벽은 아직 준비하지 않은
+첫 write가 원래 앞에 있어도 차단한다.
 
 ## 6. PendingApproval / TrustedDecision / ResumeReceipt
 
@@ -95,7 +98,7 @@ DecisionKey는 (conversation_id, generation, action_id, call_id)다. G의 termin
 한 번 반영한 뒤 receipt를 APPLIED로 만든다. 후속 모델 설명 실패도 FINISHED 결과로 캐시한다.
 중복은 캐시 결과를 돌려주며 도구·모델을 다시 실행하지 않는다. 진행 중 중복은 busy다.
 G의 아직 PREPARED 결과는 receipt를 만들지 않고 대기 카드를 다시 반환한다.
-APPLIED 뒤 tail/설명에서 예외·취소가 나도 살아 있는 대화의 receipt는 안전한 stopped 결과로
+APPLIED 뒤 모델 설명/후속 배치에서 예외·취소가 나도 살아 있는 대화의 receipt는 안전한 stopped 결과로
 FINISHED 처리한다. 그 뒤 CancelledError는 재전파한다. 이미 삭제됐다면 receipt를 되살리지 않는다.
 
 | G status | 원 도구 결과 예 | A-01 동작 |
@@ -103,7 +106,7 @@ FINISHED 처리한다. 그 뒤 CancelledError는 재전파한다. 이미 삭제�
 | CONFIRMED | SUCCESS + Verify 데이터 | 결과 소비·재개, 업무 재실행 없음 |
 | CANCELLED | USER_DECLINED | 결과 소비·재개 |
 | EXPIRED | EXPIRED | 결과 소비·재개; HTTP DRAFT_EXPIRED로 치환하지 않음 |
-| SUPERSEDED | USER_SUPERSEDED | 이전 턴 미실행 tail도 닫고 새 메시지 처리 |
+| SUPERSEDED | USER_SUPERSEDED | 보류 호출을 닫고 완료된 읽기·거부 결과를 보존한 뒤 새 메시지 처리 |
 | FAILED | FAILED + error_code | 실패 결과 소비·재개, 성공으로 추정하지 않음 |
 
 ## 7. ToolResult / ControlResult
@@ -133,6 +136,35 @@ PublicMessage는 type=user/text/tool_activity/approval_card/notice를 내부 표
 채팅 응답의 서버 메시지는 기존 API의 text/tool_activity/approval_card/notice에 맞춘다.
 raw output, arguments, encrypted_content, 토큰은 어느 public DTO에도 포함하지 않는다.
 카드 내용은 G의 원본 템플릿과 최신 상태를 사용한다. hold를 포함한 중간 모델 텍스트는 표시하지 않는다.
+ConversationView는 conversation_id/messages/awaiting_approval과 선택적 failure를 가진다.
+카드 갱신 의존성이 실패하면 failure(origin=dependency)를 명시하고 승인 카드를 제외한 완료 이력과
+고정 notice를 반환한다. 이 응답의 awaiting_approval=false는 조회 실패와 함께 해석하며 정상 카드 상태로
+간주하지 않는다. 저장소의 실제 pending·카드·업무 결과는 바꾸지 않고 원 예외는 노출하지 않는다.
+
+### 8.1 ClearResult / ResetResult / CleanupFailure
+
+초기화의 정상 반환은 아래 불변 DTO를 사용한다. G 정리 실패도 반환 결과에 포함하며 메모리를 복구하지 않는다.
+
+| DTO·필드 | 타입 | 규칙 |
+|---|---|---|
+| ClearResult.scope | str | conversation / session |
+| ResetResult.scope | str | runtime |
+| memory_cleared (공통) | bool | 정상 반환에서는 항상 true; 대상 메모리는 G 정리 전에 무효화·제거 완료 |
+| invalidated_count (공통) | int | 이번 호출의 무효화 시점에 제거한 대화 수, 0 이상, bool 거부 |
+| cleanup_status (공통) | str | complete / incomplete; 실패 참조가 없을 때만 complete |
+| cleanup_failures (공통) | tuple[CleanupFailure, ...] | 실패하거나 완료를 확인하지 못한 정리 참조만 보관; 성공 참조는 제외 |
+| CleanupFailure.correlation | PrepareCorrelation | 실패한 pending/STARTED prepare의 정리 참조; 원문·실행 인자·토큰 없음 |
+| CleanupFailure.code | str 또는 None | 알려진 안전한 기존 코드만 허용; 알 수 없는 코드·원 예외는 None |
+
+ClearResult와 ResetResult는 scope 이외의 공통 필드를 동일하게 가진다. 참조는 깊은 복사한 불변 값이며
+P/G 재조정용 내부 정보다. 이 DTO를 REST 응답으로 그대로 직렬화하거나 참조를 학생용 messages에 넣지 않는다.
+정리 대상은 (owner, conversation_id, call_id)로 중복 제거하며 pending과 STARTED가 같은 작업이면 한 번만 정리한다.
+G의 종료 동기화/fencing 또는 기존 terminal 상태를 확인한 참조만 성공이다. 한 참조 실패 후에도 나머지 정리를
+시도하고 미확인 참조 전부를 cleanup_failures에 남긴다. G 미연결 상태에 정리 대상이 있으면 incomplete다.
+대상이 없으면 G 호출 없이 complete/빈 tuple이다. clear_session/reset_runtime의 빈 범위는 count=0으로 반환하며,
+세션/store epoch 무효화는 수행한다. 미존재/타 소유자 clear_conversation이나 인증/형식 오류는 기존 BoundaryError로
+거부하며, 초기화 성공 DTO를 반환하거나 G를 호출하지 않는다. 정리 실패에 대한 자동 재시도는 하지 않는다.
+작업 취소는 기존 CancelledError 전파 계약을 따르며 성공 DTO로 변환하거나 제거한 대화를 복구하지 않는다.
 
 ## 9. 상태 전이
 

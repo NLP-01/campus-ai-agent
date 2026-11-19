@@ -20,6 +20,7 @@
 빈 message 등 형식 오류는 INVALID_PARAMETER이며 모델/도구를 호출하지 않는다.
 resume는 confirmed/result 같은 클라이언트 payload를 받지 않고 G의 resolve를 조회한다.
 API 소유권·관리자 검증은 P에서 수행하며 엔진도 owner/대화의 일치를 별도로 검사한다.
+ClearResult/ResetResult와 G 정리 실패 표현은 [데이터 모델 8.1](../data-model.md#81-clearresult--resetresult--cleanupfailure)을 따른다.
 
 ## 2. submit의 반복 계약
 
@@ -34,7 +35,8 @@ API 소유권·관리자 검증은 P에서 수행하며 엔진도 owner/대화�
 6. 정상 완료 output의 call_id 무결성을 배치 전체에서 먼저 검사한다. 실패 시 도구 실행 없이
    INVALID_TOOL_CALL에 해당하는 안전한 프로토콜 notice로 끝내며 직전 체크포인트를 유지한다.
 7. 정상 output 전체를 private raw 이력과 BatchFrame에 한 번 기록하고 결과 슬롯을 만든다.
-8. 아래 우선순위에 따라 순차 처리한다. 슬롯이 전부 닫히면 원 call 순서로 결과를 한 번 flush한다.
+8. 아래 우선순위로 분류한 뒤 유효 읽기 전체→첫 쓰기 준비 순서로 처리한다.
+   슬롯이 전부 닫히면 실행 순서와 무관하게 원 call 순서로 결과를 한 번 flush한다.
 9. 도구가 없고 최종 텍스트가 있으면 completed다. 설명·도구·카드가 모두 없으면 stopped다.
    도구가 있었다면 한도/선택/대기 상태에 맞춰 반복하거나 종료한다.
 
@@ -45,6 +47,7 @@ API 소유권·관리자 검증은 P에서 수행하며 엔진도 owner/대화�
 
 배치 ingestion에서 각 call에 누적 ordinal을 배정한다. 1~8만 예약하고 9+는 한도 결과로 닫는다.
 예약된 invalid·거절·hold도 예산에 포함한다. resume는 예약 ordinal을 재집계하거나 초기화하지 않는다.
+ordinal과 첫 등록 write 위치는 원래 호출 순서에 고정하고 읽기 우선 실행을 이유로 재배정하지 않는다.
 
 | 순서 | 판정 | 결과 |
 |---|---|---|
@@ -53,13 +56,23 @@ API 소유권·관리자 검증은 P에서 수행하며 엔진도 owner/대화�
 | 3 | 미등록 이름/namespace, 신뢰된 descriptor 없음 | INVALID_TOOL_CALL, 실행 없음 |
 | 4 | 같은 배치의 첫 등록 write 뒤에 나온 write | ONE_APPROVAL_AT_A_TIME, 준비/실행 없음 |
 | 5 | JSON/validator 실패 | INVALID_TOOL_CALL, 실행 없음 |
-| 6 | 선행 선택 장벽이 있음 | 미실행 유효 요청은 AMBIGUOUS_ENTITY로 닫음 |
-| 7 | 선행 hold가 있음 | valid read는 READY 유지; 결과가 올 때까지 실행 안 함 |
-| 8 | valid read | ToolAccess.execute_read를 한 번 호출해 원 결과 저장 |
-| 9 | 첫 valid write | ApprovalPort.prepare에만 전달, REJECTED 또는 HELD 소비 |
 
 첫 등록 write 위치는 인자 검증 전에 정한다. 이름이 미등록인 요청은 write로 추정하지 않는다.
 스키마/서비스 결과·requires_approval은 서버 제공 값을 사용하고 함수 이름 접두사로 권한을 추정하지 않는다.
+
+분류 후 실행 순서:
+
+1. 유효한 reads를 원래 응답의 상대 순서대로 모두 execute_read한다. 원래 앞에 있던 write도 이 단계에서는 준비하지 않는다.
+2. AMBIGUOUS_ENTITY이면 실행 단계상 남은 유효 reads와 아직 준비하지 않은 첫 write를 동일 선택 장벽으로 닫는다.
+   첫 write의 원래 위치가 해당 read 앞이었어도 같다. 이미 확정한 invalid/extra-write/overflow와 완료된 reads는 유지한다.
+   read 예외/취소이면 실패 경계로 중단하고 prepare하지 않는다.
+3. 읽기가 모두 완료되고 선택/실패 장벽이 없으면 첫 valid write만 ApprovalPort.prepare에 전달한다.
+   REJECTED면 원 결과로 닫고, HELD면 카드와 함께 멈춘다. 이때 같은 배치의 유효 read는 모두 RESOLVED다.
+   HELD 카드의 action_id는 연결 action_id와 같고 status는 PREPARED여야 한다. 불일치는 카드를 공개하지 않고
+   원 correlation의 G 정리를 요청한 뒤 안전하게 중단한다. presentation의 action_id·상태 enum도 검사한다.
+4. `[write_A, read_B]`의 실행은 read_B→prepare_A이고 결과 flush는 A→B다.
+   `[read_A, write_B, read_C]`는 read_A→read_C→prepare_B이고 결과 flush는 A→B→C다.
+   raw output·CallSlot 배열을 실행 순서로 정렬하거나 읽기 결과를 승인 후 다시 조회하지 않는다.
 
 ## 4. 보류·한도·선택 장벽
 
@@ -67,10 +80,11 @@ API 소유권·관리자 검증은 P에서 수행하며 엔진도 owner/대화�
   같은 모델 응답의 중간 텍스트는 성공 문구일 수 있어 public 응답/이력에 넣지 않는다.
   raw output에는 텍스트도 원형 보존한다. 결과 슬롯이 덜 채워진 상태에서 모델을 호출하지 않는다.
 - overflow+hold: 유효 prefix의 카드를 유지하고 한도 초과 안내를 병기한다. 아직 턴이 끝난 것으로
-  표시하지 않는다. 결정 후 예약된 tail을 정리하고 추가 모델 호출 없이 한도 종료한다.
+  표시하지 않는다. 결정 후 보류 슬롯을 채우고 추가 모델 호출 없이 한도 종료한다.
 - 8개까지 사용했으나 overflow가 없으면 결과 설명을 위한 요청은 tool_choice=none으로 보낸다.
   그래도 새 호출이 오면 실행 없이 한도 결과로 닫고 고정 안내한다.
-- AMBIGUOUS_ENTITY: 해당 원 결과는 보존한다. 뒤의 미실행 유효 슬롯은 같은 코드와
+- AMBIGUOUS_ENTITY: 해당 원 결과는 보존한다. 읽기 단계에서 아직 실행하지 않은 유효 reads와
+  준비하지 않은 첫 write는 원래 위치와 무관하게 같은 코드와
   executed=false/requires_user_selection=true로 닫고 질문용 요청을 tool_choice=none으로 한 번 보낸다.
   이 응답에 도구가 있어도 실행하지 않고 고정 후보 선택 안내로 끝낸다.
 - invalid/extra-write/overflow처럼 이미 확정한 거부 결과는 선택 장벽으로 덮어쓰지 않는다.
@@ -82,7 +96,7 @@ API 소유권·관리자 검증은 P에서 수행하며 엔진도 owner/대화�
 2. G.resolve(owner, conversation_id, action_id)로 신뢰된 결과를 얻는다. G PREPARED면 계속 카드 대기다.
 3. action_id/conversation_id/owner/call_id를 pending과 대조한다. 불일치는 실행/모델 호출 없이 거부한다.
 4. terminal payload를 hold 슬롯에 한 번 넣고 receipt를 APPLIED로 만든다. G 카드 상태를 갱신한다.
-5. 같은 턴의 남은 READY 읽기를 원순서로 처리하고 배치를 flush한다.
+5. 보류 슬롯 외의 결과는 이미 확정돼 있다. 같은 배치 읽기를 실행하지 않고 원 call 순서로 배치를 flush한다.
 6. limit_pending이면 고정 안내로 끝낸다. 그렇지 않으면 최신 컨텍스트로 설명/후속 작업을 진행한다.
 7. 결과(모델 설명 실패 포함)를 receipt FINISHED에 캐시한다. 업무 결과는 모델 오류로 취소/실패 처리하지 않는다.
 
@@ -111,6 +125,21 @@ P에 공개하기 전 카드 상태/awaiting 여부는 현재 대화·G presenta
 
 SC-001: read→read→설명, mixed batch, 후보 질문.
 SC-002: 0/1/8/9, 9개 배치, 8번째 hold, overflow+hold.
-SC-004: read→hold→tail read, extra writes, 사전 거절, 중복 결정, 설명 실패 후 중복.
+SC-004: `[write, read]`·`[read, write, read]`의 reads 우선 실행/원순서 결과 flush,
+hold→resume의 같은 배치 read 재실행 0회, extra writes, 사전 거절, 중복 결정, 설명 실패 후 중복.
 SC-005: reasoning 없음/복수·확장/null·ID/namespace·결과 순서의 실제 A-04 MockTransport wire 동일성.
 SC-006: invalid·빈/중복 ID·도구 예외·quota/403·모델 중단·busy 및 결과 미확인 보존.
+
+## 8. 초기화 결과와 외부 정리 실패
+
+clear_conversation/clear_session은 ClearResult, reset_runtime은 ResetResult를 반환한다.
+메모리 무효화·제거를 먼저 마친 뒤 모든 중복 제거된 pending/STARTED correlation의 G 정리를 시도한다.
+반환 DTO의 memory_cleared는 true이고 invalidated_count는 이번에 제거한 대화 수다.
+cleanup_status는 모든 정리를 확인했거나 대상이 없을 때 complete, 미확인/실패 참조가 있으면 incomplete다.
+cleanup_failures에는 각 실패의 correlation과 안전한 기존 code 또는 None만 둔다.
+G 미연결·예외·fencing 미확인도 실패 참조로 반환하며 삭제한 메모리는 복구하지 않는다.
+scope는 clear_conversation=conversation, clear_session=session, reset_runtime=runtime이다.
+경계 검증 실패는 BoundaryError로 거부하며, 빈 session/runtime 범위는 count=0·complete·빈 failures다.
+P/G는 incomplete 결과의 참조로 재조정하고, 엔진은 자동 재시도·새 업무 코드·HTTP 상태를 추가하지 않는다.
+이 내부 반환값을 학생용 응답으로 그대로 내보내지 않는다. ClearResult/ResetResult는 DB 시드·로그 리셋이나
+업무 취소 성공의 증거가 아니며, CancelledError는 정상 반환 DTO로 바꾸지 않고 재전파한다.
