@@ -1,7 +1,7 @@
 {
   "rule_set": "SEAT",
   "version": "2026-11-16",
-  "scope": "근거: 학술정보관 규정(2024. 9. 1. 규정집). 이용시간·연장·경고 등 운영 세칙은 공식 최신 출처가 없어 데모 가정",
+  "scope": "근거: 학술정보관 규정(2024. 9. 1. 규정집)과 팀이 확인한 운영 안내(SKU-FAQ-021). 1회 이용시간·연장·경고 등 세부 운영은 데모 가정",
   "rules": [
     {
       "rule_id": "SEAT-ELIGIBLE-USER",
@@ -14,8 +14,19 @@
       "note": "규정상 졸업생·교직원 등도 이용 자격이 있으나 데모 사용자는 학생만"
     },
     {
+      "rule_id": "SEAT-OPEN-DAY",
+      "check": "operation_mode(demo_date) != CLOSED",
+      "reason_code": "OUT_OF_PERIOD",
+      "message": "오늘은 휴관일입니다(토·일·공휴일). 시험기간 등 별도 공지가 있으면 개방될 수 있습니다.",
+      "source": [
+        "SKU-LIB-018",
+        "SKU-FAQ-021"
+      ],
+      "note": "operation_mode(date): library_operation_days에 그 날짜 행이 있으면 그 mode, 없으면 토·일 CLOSED, 평일 OPEN. 공휴일은 시드에서 CLOSED 행으로 넣는다"
+    },
+    {
       "rule_id": "SEAT-OPEN-HOURS",
-      "check": "06:00 <= demo_clock_time < 23:00",
+      "check": "operation_mode(demo_date) == OPEN_24H or (operation_mode(demo_date) == OPEN and 06:00 <= demo_clock_time < 23:00)",
       "value": {
         "open": "06:00",
         "close": "23:00"
@@ -23,9 +34,10 @@
       "reason_code": "OUT_OF_PERIOD",
       "message": "자유열람실 운영시간(06:00~23:00)이 아닙니다.",
       "source": [
-        "SKU-LIB-017"
+        "SKU-LIB-017",
+        "SKU-FAQ-021"
       ],
-      "note": "demo_clock_time은 서버 KST 현재 시각. Mock 승인·관리 패널에서 시간 검사를 끌 수 있음"
+      "note": "demo_clock_time은 서버 KST 현재 시각. 시험기간 등 공지로 24시간 개방하는 날은 library_operation_days.mode=OPEN_24H. 관리 패널에서 운영 검사(요일·시간)를 끌 수 있음"
     },
     {
       "rule_id": "SEAT-ONE-PER-STUDENT",
@@ -57,6 +69,13 @@
     {
       "topic": "이용시간·연장",
       "text": "1회 이용시간과 연장 규칙은 학술정보관 공지를 따른다. 데모는 반납 전까지 계속 사용하는 것으로 단순화",
+      "source": [
+        "DEMO_ASSUMPTION"
+      ]
+    },
+    {
+      "topic": "반납",
+      "text": "좌석 반납은 휴관일·운영시간과 관계없이 언제든 가능하다",
       "source": [
         "DEMO_ASSUMPTION"
       ]
