@@ -1,32 +1,38 @@
 """Service contracts for S-01~S-05 (B-04). Types and Protocols only, no implementation.
 
-Sources (names and shapes are taken from these, nothing else):
+The reference for the rules below is docs/API_SPEC.md 4.0 (서비스 계약). If this file and 4.0 disagree,
+4.0 is updated first. Other sources:
 - docs/API_SPEC.md 4장 대응표 — module-level service names (`students.get_profile`, `rules.check_*`, ...)
-  and response shapes 4.1~4.7; 8장 — error/result codes.
+  and response shapes 4.1~4.7, 6.1; 8장 — error/result codes.
 - docs/SPEC.md 6.1 — the 16 GPT tools and their arguments.
-- docs/DB_SPEC.md 5장 — read/write flows (pre-check → approval → commit with re-check).
+- docs/DB_SPEC.md 5장·6.1 — read/write flows (pre-check → approval → commit with re-check).
 
-Write operations are split into two documented names:
-- pre-check  = the `rules.check_*` judgement functions (no DB writes);
-- execution  = the service function named after the write tool's module entry
-  (`scholarships.apply`, `applications.apply_academic`, `applications.cancel`, `seats.assign`, `seats.release`).
-  The execution function re-runs the pre-check inside its own transaction (DB_SPEC 6.1, API_SPEC 6.1).
-
-Student identity always comes from the session (API_SPEC 1.3), so every student-facing function
-takes `student_id` as its first argument and never trusts a student id from GPT tool arguments.
-
-TODO(B-04) markers flag places the documents leave open; see the B-04 completion report.
+Common rules (API_SPEC 4.0):
+- Every service and judgement function takes `(conn, ctx, ...args)`: `conn` is a `sqlalchemy.Connection`
+  (Core, no ORM), `ctx` is a `ServiceContext`. Functions never read the current date or global state;
+  everything time- or setting-dependent comes from `ctx`.
+- Judgement functions (`rules.check_*`) return `ErrorBody | None` (or a judgement result); "not eligible"
+  is a normal result. Read and execution functions raise `ServiceError(ErrorBody)` on failure. The REST
+  layer turns the exception into the API_SPEC 2.2 error, the tool layer into `function_call_output` JSON.
+- Writes are split into a pre-check (`rules.check_*`) and an execution function named in API_SPEC 4.0.
+  The execution function re-runs the pre-check inside its own `BEGIN IMMEDIATE` transaction before
+  changing anything (DB_SPEC 6.1).
+- Response types contain only fields shown in the docs. Adding a field starts with a docs update.
 """
 from __future__ import annotations
 
+from dataclasses import dataclass
+from datetime import date, datetime
 from enum import StrEnum
 from typing import Literal, NotRequired, Protocol, TypedDict
 
-# ====================================================================== error codes (API_SPEC 8장)
+from sqlalchemy import Connection
+
+# ====================================================================== errors (API_SPEC 2.2, 8장)
 
 
 class ErrorCode(StrEnum):
-    """Codes shared by GPT tool results (`status`/`code`) and REST errors (API_SPEC 8장, 24개)."""
+    """Codes shared by GPT tool results (`status`/`code`) and REST errors (API_SPEC 8장, 25개)."""
 
     UNAUTHENTICATED = "UNAUTHENTICATED"
     NOT_FOUND = "NOT_FOUND"
@@ -52,7 +58,7 @@ class ErrorCode(StrEnum):
     LLM_UNAVAILABLE = "LLM_UNAVAILABLE"
     LLM_USAGE_LIMIT = "LLM_USAGE_LIMIT"
     TOOL_LOOP_LIMIT = "TOOL_LOOP_LIMIT"
-    # TODO(B-04): API_SPEC 2.2 uses `FORBIDDEN` (403) but 8장 does not list it; not added.
+    FORBIDDEN = "FORBIDDEN"
 
 
 class ErrorBody(TypedDict):
@@ -63,7 +69,35 @@ class ErrorBody(TypedDict):
     details: NotRequired[dict[str, object]]
 
 
-# TODO(B-04): docs do not say whether services raise or return ErrorBody on failure; left to S-01~05.
+class ServiceError(Exception):
+    """Raised by read and execution functions on failure (API_SPEC 4.0 오류 처리)."""
+
+    def __init__(self, error: ErrorBody) -> None:
+        super().__init__(f"{error['code']}: {error['message']}")
+        self.error = error
+
+
+# ====================================================================== context (API_SPEC 4.0 공통 인자)
+
+
+@dataclass(frozen=True)
+class ServiceContext:
+    """Per-request context built by the calling layer (REST or tool), never by a service.
+
+    - `student_id`: from the login session only (API_SPEC 1.3); never from paths, bodies or tool arguments.
+    - `demo_date`: the server-injected business date for periods, target terms and grade release
+      (constitution V).
+    - `now_kst`: server KST time, used only for the reading-room operating-hours check; record timestamps
+      stay UTC and do not use it.
+    - `seat_operation_check`: the admin setting that turns the closed-day and operating-hours checks on or
+      off (API_SPEC 7장 `seat-hours-check`). The caller reads it for every request.
+    """
+
+    student_id: int
+    demo_date: date
+    now_kst: datetime
+    seat_operation_check: bool = True
+
 
 # ====================================================================== shared value types (DB_SPEC 4장 CHECK)
 
@@ -85,7 +119,35 @@ AttendanceStatus = Literal["PRESENT", "LATE", "ABSENT", "EXCUSED"]
 SeatState = Literal["AVAILABLE", "IN_USE", "DISABLED", "MINE"]
 OperationMode = Literal["CLOSED", "OPEN", "OPEN_24H"]
 
-# ====================================================================== S-04 (profile part): students (API_SPEC 4.1)
+# ====================================================================== write results (API_SPEC 4.0, 6.1)
+
+WriteType = Literal["scholarship_application", "academic_application", "application_cancel",
+                    "seat_assignment", "seat_release"]
+# Applications use their row status; seats use their own values. The draft status (CONFIRMED etc.)
+# belongs to the approval gate and is never used here.
+WriteStatus = Literal["PENDING", "CANCELLED", "ASSIGNED", "RELEASED"]
+
+
+class WriteResult(TypedDict):
+    """Common result of every execution function (API_SPEC 4.0).
+
+    `id` is the changed row: `application_id` for applications and cancellation, `assignment_id` for seats.
+    """
+
+    type: WriteType
+    id: int
+    status: WriteStatus
+    message: str
+
+
+class SeatAssignmentResult(WriteResult):
+    """`seat_assignment` is the only result with extra fields (API_SPEC 4.7·6.1)."""
+
+    room_name: str
+    seat_no: str
+
+
+# ====================================================================== students (API_SPEC 4.1)
 
 
 class StudentProfile(TypedDict):
@@ -100,7 +162,7 @@ class StudentProfile(TypedDict):
 
 
 class StudentsService(Protocol):
-    def get_profile(self, student_id: int) -> StudentProfile:
+    def get_profile(self, conn: Connection, ctx: ServiceContext) -> StudentProfile:
         """`get_my_academic_status` / GET /api/me."""
         ...
 
@@ -116,12 +178,8 @@ class TermSummary(TypedDict):
 
 
 class TermsService(Protocol):
-    def list_terms(self) -> list[TermSummary]:
-        """GET /api/terms. No GPT tool.
-
-        TODO(B-04): API_SPEC has no response example for /api/terms; fields beyond 4.2 `current_term`
-        (start/end dates, apply window, quarter line, grade release date) are not fixed.
-        """
+    def list_terms(self, conn: Connection, ctx: ServiceContext) -> list[TermSummary]:
+        """GET /api/terms. No GPT tool. Only the documented fields (API_SPEC 4.2 `current_term`)."""
         ...
 
 
@@ -160,7 +218,7 @@ class GradesResponse(TypedDict):
 
 
 class GradesService(Protocol):
-    def get_grades(self, student_id: int, term_id: TermId | None = None) -> GradesResponse:
+    def get_grades(self, conn: Connection, ctx: ServiceContext, term_id: TermId | None = None) -> GradesResponse:
         """`get_my_grades(term_id?)` / GET /api/me/grades. `term_id=None` = all terms.
 
         `pending_grade_code` is never exposed (API_SPEC 4.3).
@@ -192,23 +250,19 @@ class AttendanceResponse(TypedDict):
 
 
 class CoursesService(Protocol):
-    def get_my_courses(self, student_id: int, term_id: TermId | None = None) -> list[CourseRef]:
-        """`get_my_courses(term_id?)` / GET /api/me/courses.
-
-        TODO(B-04): no response example in API_SPEC; item fields reuse 4.4 `course`, and 4.2 dashboard
-        also shows `professor_name`. Exact item shape is not fixed.
-        """
+    def get_my_courses(self, conn: Connection, ctx: ServiceContext,
+                       term_id: TermId | None = None) -> list[CourseRef]:
+        """`get_my_courses(term_id?)` / GET /api/me/courses. Items use the documented API_SPEC 4.4 `course` fields."""
         ...
 
 
 class AttendanceService(Protocol):
-    def get_attendance(self, student_id: int, course_id: int) -> AttendanceResponse:
-        """`get_my_attendance(course_query?, course_id?)` / GET /api/me/courses/{course_id}/attendance.
+    def get_attendance(self, conn: Connection, ctx: ServiceContext, course_id: int) -> AttendanceResponse:
+        """`get_my_attendance` / GET /api/me/courses/{course_id}/attendance.
 
-        Unrecorded dates are not counted as absences. A course the student does not take is NOT_FOUND
-        (API_SPEC 2.2, 404).
-        TODO(B-04): resolving `course_query` (alias such as "AI개론") to `course_id` is the Entity Resolver's
-        job on the chat path (N-04, API_SPEC 4.4); where that call sits (tool layer vs this service) is open.
+        Takes `course_id` only. Resolving a `course_query` alias is the tool layer's job (Entity Resolver,
+        API_SPEC 4.0 계층 경계), so services do not depend on the search track. Unrecorded dates are not
+        counted as absences. A course the student does not take raises NOT_FOUND (API_SPEC 2.2, 404).
         """
         ...
 
@@ -217,7 +271,7 @@ class AttendanceService(Protocol):
 
 
 class Check(TypedDict):
-    """One rule check with its source clause (API_SPEC 4.5 `checks[]`, also used by 4.5.1 academic)."""
+    """One rule check with its source clause (API_SPEC 4.5 `checks[]`, also used by the academic judgement)."""
 
     rule: str
     required: object
@@ -281,11 +335,8 @@ class AllScholarshipEligibility(TypedDict):
 
 
 class ScholarshipSummary(TypedDict):
-    """`list_scholarships` item. API_SPEC 4.5 says the list includes application_method, apply_supported
-    and the application window; the remaining fields are columns of the `scholarships` table (DB_SPEC 3.2).
-
-    TODO(B-04): no list response example; whether `basis_term_id` / `rule_id` are exposed is not fixed.
-    """
+    """`list_scholarships` item. API_SPEC 4.5: the list includes application_method, apply_supported and the
+    application window; identifiers and target term are `scholarships` columns (DB_SPEC 3.2)."""
 
     scholarship_id: int
     name: str
@@ -296,35 +347,25 @@ class ScholarshipSummary(TypedDict):
     application_end: IsoDate | None
 
 
-class ScholarshipApplicationResult(TypedDict):
-    """Result of `scholarships.apply` (a `scholarship_applications` row in PENDING, DB_SPEC 5.2 step 4).
-
-    TODO(B-04): API_SPEC 6.1 shows the action `result` shape only for seats (`type`, `id`, ...); the `type`
-    value and extra fields for scholarship applications are not fixed.
-    """
-
-    type: str
-    id: int  # application_id
-    status: ApplicationStatus
-
-
 class ScholarshipsService(Protocol):
-    def list(self, target_term_id: TermId | None = None) -> list[ScholarshipSummary]:
+    def list(self, conn: Connection, ctx: ServiceContext,
+             target_term_id: TermId | None = None) -> list[ScholarshipSummary]:
         """`list_scholarships` / GET /api/scholarships?target_term_id=."""
         ...
 
-    def apply(self, student_id: int, scholarship_id: int) -> ScholarshipApplicationResult:
-        """Execution of `apply_scholarship(scholarship_id)`. Called only after the approval card [네].
+    def apply(self, conn: Connection, ctx: ServiceContext, scholarship_id: int) -> WriteResult:
+        """Execution of `apply_scholarship(scholarship_id)`, run only after the approval card [네]. S-03.
 
         Contract: inside one `BEGIN IMMEDIATE` transaction it re-runs the pre-check
-        `rules.check_scholarship(student_id, scholarship_id)` (eligibility, window, duplicate), then inserts
-        `scholarship_applications` as PENDING. Only `application_method == PORTAL` with `apply_supported`
-        is executable; others are APPLY_NOT_SUPPORTED (DB_SPEC 5.2). PENDING_GRADES never reaches here.
+        `rules.check_scholarship` (eligibility, application window, duplicate) and raises `ServiceError`
+        if it fails; then it inserts `scholarship_applications` as PENDING. Only `application_method ==
+        PORTAL` with `apply_supported` is executable; others raise APPLY_NOT_SUPPORTED (DB_SPEC 5.2).
+        Returns `type="scholarship_application"`, `status="PENDING"`, `id=application_id`.
         """
         ...
 
 
-# ====================================================================== S-03 / S-04 / S-05 judgements: rules
+# ====================================================================== judgements: rules (API_SPEC 4.0, 4.5.1)
 
 
 class AcademicEligibility(TypedDict):
@@ -338,52 +379,46 @@ class AcademicEligibility(TypedDict):
 
 
 class RulesService(Protocol):
-    """Judgement (pre-check) functions. No DB writes.
+    """Judgement (pre-check) functions. No DB writes. "Not eligible" is a normal result, never an exception.
 
-    Boundary: the scholarship and academic judgements are implemented by S-03 (scholarship) and S-04
-    (leave/return); the seat judgements by S-05 and `check_cancel` by whoever owns cancellation.
-    TODO(B-04): docs do not say how `demo_date` and the DB session reach these functions
-    (argument, context object or module state).
+    Owners (API_SPEC 4.0): scholarship judgements S-03, academic judgements S-04, seat judgements S-05,
+    `check_cancel` S-03 for kind=SCHOLARSHIP and S-04 for kind=ACADEMIC.
     """
 
-    def check_scholarship(self, student_id: int, scholarship_id: int) -> ScholarshipEligibility:
+    def check_scholarship(self, conn: Connection, ctx: ServiceContext,
+                          scholarship_id: int) -> ScholarshipEligibility:
         """`check_scholarship_eligibility(scholarship_id)` / GET /api/scholarships/{id}/eligibility. S-03."""
         ...
 
-    def check_all_scholarships(self, student_id: int) -> AllScholarshipEligibility:
+    def check_all_scholarships(self, conn: Connection, ctx: ServiceContext) -> AllScholarshipEligibility:
         """`check_scholarship_eligibility()` without arguments / GET /api/me/scholarship-eligibility. S-03."""
         ...
 
-    def check_academic(self, student_id: int, type: AcademicApplicationType,
+    def check_academic(self, conn: Connection, ctx: ServiceContext, type: AcademicApplicationType,
                        target_term_id: TermId) -> AcademicEligibility:
         """`check_academic_application_eligibility(type, target_term_id)`. S-04. Rules: leave.json, return.json."""
         ...
 
-    def check_seat_assign(self, student_id: int, seat_id: int) -> ErrorBody | None:
+    def check_seat_assign(self, conn: Connection, ctx: ServiceContext, seat_id: int) -> ErrorBody | None:
         """Pre-check for `seats.assign`. None = can assign. S-05.
 
-        Checks (seat.json, DB_SPEC 5.4 step 0·4): user eligible (ENROLLED/ON_LEAVE), operation day/hours
-        (OUT_OF_PERIOD), seat enabled (SEAT_DISABLED), seat free (SEAT_TAKEN), student has no active seat
-        (STUDENT_HAS_SEAT).
-        TODO(B-04): name added by B-04 decision, not in API_SPEC 4장 — needs a docs update.
-        TODO(B-04): return shape (ErrorBody | None) is not documented.
+        Checks (seat.json, DB_SPEC 5.4 step 0·4): user eligible (ENROLLED / ON_LEAVE), and when
+        `ctx.seat_operation_check` is on, closed day and operating hours by `ctx.demo_date` /
+        `ctx.now_kst` (OUT_OF_PERIOD); seat enabled (SEAT_DISABLED), seat free (SEAT_TAKEN), student has
+        no active seat (STUDENT_HAS_SEAT).
         """
         ...
 
-    def check_seat_release(self, student_id: int) -> ErrorBody | None:
-        """Pre-check for `seats.release`. None = has an active seat (else NO_ACTIVE_SEAT). Always allowed on
-        closed days (DB_SPEC 5.4 반납). S-05.
-
-        TODO(B-04): name added by B-04 decision, not in API_SPEC 4장 — needs a docs update.
-        """
+    def check_seat_release(self, conn: Connection, ctx: ServiceContext) -> ErrorBody | None:
+        """Pre-check for `seats.release`. None = the student has an active seat, else NO_ACTIVE_SEAT.
+        Release is allowed on closed days and outside operating hours (DB_SPEC 5.4 반납). S-05."""
         ...
 
-    def check_cancel(self, student_id: int, kind: CancelKind, application_id: int) -> ErrorBody | None:
-        """Pre-check for `applications.cancel`. None = own application in PENDING; not own → NOT_FOUND,
-        not PENDING → NOT_CANCELLABLE (DB_SPEC 5.2·5.3, API_SPEC 8장).
-
-        TODO(B-04): name added by B-04 decision, not in API_SPEC 4장 — needs a docs update.
-        """
+    def check_cancel(self, conn: Connection, ctx: ServiceContext, kind: CancelKind,
+                     application_id: int) -> ErrorBody | None:
+        """Pre-check for `applications.cancel`. None = the student's own application in PENDING; not own →
+        NOT_FOUND, not PENDING → NOT_CANCELLABLE (DB_SPEC 5.2·5.3, API_SPEC 8장).
+        kind=SCHOLARSHIP is implemented by S-03, kind=ACADEMIC by S-04."""
         ...
 
 
@@ -423,52 +458,30 @@ class MyApplications(TypedDict):
     active_seat: ActiveSeat | None
 
 
-class AcademicApplicationResult(TypedDict):
-    """Result of `applications.apply_academic` (an `academic_applications` row in PENDING).
-
-    TODO(B-04): `type` value and extra fields of the action result are not fixed (API_SPEC 6.1 shows seats only).
-    """
-
-    type: str
-    id: int  # application_id
-    status: ApplicationStatus
-    leave_kind: NotRequired[LeaveKind]
-
-
-class CancelResult(TypedDict):
-    """Result of `applications.cancel` (status becomes CANCELLED).
-
-    TODO(B-04): `type` value and extra fields of the action result are not fixed.
-    """
-
-    type: str
-    id: int  # application_id
-    status: ApplicationStatus
-
-
 class ApplicationsService(Protocol):
-    def list_mine(self, student_id: int) -> MyApplications:
+    def list_mine(self, conn: Connection, ctx: ServiceContext) -> MyApplications:
         """`get_my_applications` / GET /api/me/applications. Includes the active seat."""
         ...
 
-    def apply_academic(self, student_id: int, type: AcademicApplicationType, target_term_id: TermId,
-                       reason: str | None = None) -> AcademicApplicationResult:
-        """Execution of `apply_academic_application(type, target_term_id, reason?)` (SPEC 6.1).
+    def apply_academic(self, conn: Connection, ctx: ServiceContext, type: AcademicApplicationType,
+                       target_term_id: TermId, reason: str | None = None) -> WriteResult:
+        """Execution of `apply_academic_application(type, target_term_id, reason?)` (SPEC 6.1). S-04.
 
-        Contract: inside one `BEGIN IMMEDIATE` transaction it re-runs the pre-check
-        `rules.check_academic(student_id, type, target_term_id)`, decides `leave_kind` on the server
-        (ENROLLED → GENERAL, ON_LEAVE → RE_LEAVE), and inserts `academic_applications` as PENDING with
-        `requested_semesters = 1` (fixed; there is no semesters argument). The student's academic status
-        does not change here (DB_SPEC 3.2).
+        Contract: inside one `BEGIN IMMEDIATE` transaction it re-runs the pre-check `rules.check_academic`
+        and raises `ServiceError` if it fails; it decides `leave_kind` on the server (ENROLLED → GENERAL,
+        ON_LEAVE → RE_LEAVE) and inserts `academic_applications` as PENDING with `requested_semesters = 1`
+        (fixed, no argument). The student's academic status does not change here (DB_SPEC 3.2).
+        Returns `type="academic_application"`, `status="PENDING"`, `id=application_id`.
         """
         ...
 
-    def cancel(self, student_id: int, kind: CancelKind, application_id: int) -> CancelResult:
-        """Execution of `cancel_application(kind, application_id)`.
+    def cancel(self, conn: Connection, ctx: ServiceContext, kind: CancelKind, application_id: int) -> WriteResult:
+        """Execution of `cancel_application(kind, application_id)`. kind=SCHOLARSHIP S-03, kind=ACADEMIC S-04.
 
-        Contract: inside one `BEGIN IMMEDIATE` transaction it re-runs the pre-check
-        `rules.check_cancel(student_id, kind, application_id)`, then sets the application to CANCELLED.
-        Only PENDING is cancellable; APPROVED → NOT_CANCELLABLE (DB_SPEC 8장).
+        Contract: inside one `BEGIN IMMEDIATE` transaction it re-runs the pre-check `rules.check_cancel`
+        and raises `ServiceError` if it fails; then it sets the application to CANCELLED. Only PENDING is
+        cancellable (APPROVED → NOT_CANCELLABLE, DB_SPEC 8장).
+        Returns `type="application_cancel"`, `status="CANCELLED"`, `id=application_id`.
         """
         ...
 
@@ -511,64 +524,41 @@ class RoomSeats(TypedDict):
     operation: OperationStatus
 
 
-class SeatAssignmentResult(TypedDict):
-    """API_SPEC 6.1 action `result` for ASSIGN_SEAT."""
-
-    type: Literal["seat_assignment"]
-    id: int  # assignment_id
-    room_name: str
-    seat_no: str
-
-
-class SeatReleaseResult(TypedDict):
-    """Result of `seats.release` (`released_at` set).
-
-    TODO(B-04): API_SPEC 6.1 shows only the ASSIGN_SEAT result; the RELEASE_SEAT `type` value is not fixed.
-    """
-
-    type: str
-    id: int  # assignment_id
-    room_name: str
-    seat_no: str
-
-
 class SeatsService(Protocol):
-    def list_rooms(self) -> list[RoomRef]:
-        """`list_study_rooms` / GET /api/study-rooms.
+    def list_rooms(self, conn: Connection, ctx: ServiceContext) -> list[RoomRef]:
+        """`list_study_rooms` / GET /api/study-rooms. Items use the documented API_SPEC 4.7 `room` fields."""
+        ...
 
-        TODO(B-04): no response example; SPEC 6.1 says "열람실 목록·현황" but status fields are not fixed.
+    def list_seats(self, conn: Connection, ctx: ServiceContext, room_id: int, want_window: bool = False,
+                   want_outlet: bool = False, available_only: bool = False) -> RoomSeats:
+        """`get_available_seats(room_id, want_window?, want_outlet?)` / GET /api/study-rooms/{room_id}/seats.
+
+        The REST layer maps its `window` / `outlet` query parameters to `want_window` / `want_outlet`
+        (API_SPEC 4.0 계층 경계). `ctx.student_id` marks the `MINE` state; `operation` uses `ctx.demo_date`
+        and `ctx.now_kst` (API_SPEC 4.7).
         """
         ...
 
-    def list_seats(self, student_id: int, room_id: int, want_window: bool = False, want_outlet: bool = False,
-                   available_only: bool = False) -> RoomSeats:
-        """`get_available_seats(room_id, want_window?, want_outlet?)` /
-        GET /api/study-rooms/{room_id}/seats?window=&outlet=&available_only=.
-
-        `student_id` is needed for the `MINE` seat state (API_SPEC 4.7).
-        TODO(B-04): REST uses `window`/`outlet`, the tool uses `want_window`/`want_outlet`; the tool names are used.
-        """
-        ...
-
-    def get_active(self, student_id: int) -> ActiveSeat | None:
+    def get_active(self, conn: Connection, ctx: ServiceContext) -> ActiveSeat | None:
         """GET /api/me/seat (also part of `get_my_applications`)."""
         ...
 
-    def assign(self, student_id: int, seat_id: int) -> SeatAssignmentResult:
-        """Execution of `assign_seat(seat_id)`.
+    def assign(self, conn: Connection, ctx: ServiceContext, seat_id: int) -> SeatAssignmentResult:
+        """Execution of `assign_seat(seat_id)`. S-05.
 
-        Contract: inside one `BEGIN IMMEDIATE` transaction it re-runs the pre-check
-        `rules.check_seat_assign(student_id, seat_id)` (disabled / taken / student already has a seat /
-        operation day and hours), then inserts `seat_assignments`. A unique-index violation is SEAT_TAKEN
-        (DB_SPEC 5.4 step 5·6).
+        Contract: inside one `BEGIN IMMEDIATE` transaction it re-runs the pre-check `rules.check_seat_assign`
+        and raises `ServiceError` if it fails; then it inserts `seat_assignments`. A unique-index violation
+        raises SEAT_TAKEN (DB_SPEC 5.4 step 5·6).
+        Returns `type="seat_assignment"`, `status="ASSIGNED"`, `id=assignment_id`, `room_name`, `seat_no`.
         """
         ...
 
-    def release(self, student_id: int) -> SeatReleaseResult:
-        """Execution of `release_seat()`.
+    def release(self, conn: Connection, ctx: ServiceContext) -> WriteResult:
+        """Execution of `release_seat()`. S-05.
 
-        Contract: inside one `BEGIN IMMEDIATE` transaction it re-runs the pre-check
-        `rules.check_seat_release(student_id)` (NO_ACTIVE_SEAT), then sets `released_at`. Allowed on closed days.
+        Contract: inside one `BEGIN IMMEDIATE` transaction it re-runs the pre-check `rules.check_seat_release`
+        and raises `ServiceError` if it fails; then it sets `released_at`. Allowed on closed days.
+        Returns `type="seat_release"`, `status="RELEASED"`, `id=assignment_id`.
         """
         ...
 
@@ -588,7 +578,7 @@ SERVICE_PROTOCOLS: dict[str, type] = {
 }
 """Module name (API_SPEC 4장 `<module>.<function>`) → Protocol."""
 
-# Write tool → (pre-check, execution) using documented names only.
+# Write tool → (pre-check, execution), API_SPEC 4.0 쓰기 함수와 사전 검사 표.
 WRITE_OPERATIONS: dict[str, tuple[str, str]] = {
     "apply_scholarship": ("rules.check_scholarship", "scholarships.apply"),
     "apply_academic_application": ("rules.check_academic", "applications.apply_academic"),
