@@ -487,7 +487,7 @@ ORDER BY c.course_name;
 
 1. 학생의 현재 `academic_status`와 기존 신청을 조회한다.
 2. 외부 정책 파일의 규칙 ID를 기준으로 Python Rule Engine이 신청 자격·기간·휴학 가능 횟수를 검사한다. 일반휴학은 정규 신청 시작일~학기개시 90일, **재휴학은 정규 신청기간(`leave_return_apply_start`~`leave_return_apply_end`)만** 허용한다(`SKU-LEAVE-009` “매학기 등록기간”). 재휴학 대상 학기는 현재 휴학 학기(`applied_to_status_at`이 있는 가장 최근 `LEAVE` 신청의 대상 학기)의 다음 학기다.
-3. GPT가 `apply_academic_application(type, target_term_id, semesters?, reason?)`을 호출하면 Approval Gate가 사전 검사 후 `action_drafts(APPLY_LEAVE/APPLY_RETURN, PREPARED)`와 승인 카드를 만든다.
+3. GPT가 `apply_academic_application(type, target_term_id, reason?)`을 호출하면 Approval Gate가 사전 검사 후 `action_drafts(APPLY_LEAVE/APPLY_RETURN, PREPARED)`와 승인 카드를 만든다. 휴학 학기 수는 인자로 받지 않고 서버가 1로 고정한다(API_SPEC 4.0).
 4. [네] 클릭 후 `academic_applications`에 `PENDING` 기록을 생성한다.
 5. Mock 승인 패널(지도교수·학과장 역할)에서 `APPROVED`/`REJECTED`로 처리한다. 대상 학기가 아직 시작 전이면 학적은 유지된다.
 6. `demo_date`가 대상 학기 시작일에 도달하면 `apply_term_transitions()`가 학적을 반영한다(3.2).

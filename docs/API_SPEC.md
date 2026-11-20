@@ -1,6 +1,6 @@
 # 자연어 기반 학사 행정 AI 에이전트 — REST API 설계안
 
-> **버전:** API v1.8 (2026-11-20) — 서비스 계약 4.0절 추가(공통 인자 `ServiceContext`, 판정 반환·실행 예외 구분, 쓰기 함수 5종의 실행·사전 검사 함수와 담당, 계층 경계), 8장에 `FORBIDDEN` 추가. 이전 v1.7: …(기존 문구 유지)
+> **버전:** API v1.8 (2026-11-20) — 서비스 계약 4.0절 추가(공통 인자 `conn`·`ServiceContext`, 판정 반환·실행 예외 구분, 쓰기 함수 5종의 실행·사전 검사 함수와 담당, `WriteResult`, 계층 경계), 8장에 `FORBIDDEN` 추가. 이전 v1.7: 교차 검증 반영: 장학 판정 `PENDING_GRADES`·`scholarship_id`·대상 학기 정보(`target_term_id`, `target_semester_no`, 기준학기 확정 여부), 정규학기 공통 검사 `SCH-REGULAR-TERM`, 열람실 운영 상태(`operation`)와 운영일 관리 API, 채팅 대화 항목 원본 보관. 이전 v1.6: 장학 판정 응답에 `selection`, `apply_candidates`, 요약 제외 반영. 이전: 장학 전체 일괄 판정(`GET /api/me/scholarship-eligibility`). 이전: 대화 초기화(`DELETE /api/chat/{id}`), 대화 보관 정책. 이전: 장학 판정 3단 결과·신청 방법, 성적 응답(절사·재수강·학사경고), `APPLY_NOT_SUPPORTED`. 이전: 재휴학(`leave_kind`), 학사일정 기반 신청 기간, 승인 카드 경고 문구, 승인 주체 표기(지도교수·학과장 Mock)
 > **관련 설계:** `campus_ai_agent_architecture_v3.md` (아키텍처) · `campus_ai_agent_db_design_v1.1.md` (DB)  
 > **서버:** Python FastAPI (로컬 실행), Pydantic 모델 기반 — `/docs`에서 OpenAPI 문서 자동 생성  
 > **범위:** 데모 로그인, 메뉴용 조회 API, 채팅 API, 승인 카드 API, Mock 승인·관리 API  
@@ -389,8 +389,9 @@ MVP는 **비스트리밍**(턴이 끝나면 한 번에 응답)이다. 툴 호출
 {
   "conversation_id": "c_7f3a...",
   "action": { "action_id": "a_19c2...", "status": "CONFIRMED",
-              "result": { "type": "seat_assignment", "id": 41,
-                          "room_name": "8층 제1열람실", "seat_no": "193" } },
+    "result": { "type": "seat_assignment", "id": 41, "status": "ASSIGNED",
+      "message": "8층 제1열람실 193번 좌석이 발급되었습니다.",
+      "room_name": "8층 제1열람실", "seat_no": "193" } },
   "messages": [
     { "type": "text", "role": "assistant", "text": "8층 제1열람실 193번 좌석이 발급되었습니다." }
   ],
