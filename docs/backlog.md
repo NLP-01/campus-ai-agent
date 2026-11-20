@@ -28,6 +28,7 @@
 | B-01 | **(완료)** SQLite DDL 13개 테이블(`library_operation_days` 포함), SQLAlchemy 엔진 설정 (`foreign_keys`, `BEGIN IMMEDIATE`, `busy_timeout`). 테스트: `tests/unit/test_db_schema.py`·`test_db_session.py`                                                                                                                                                                                 | P0 | 1 | — |
 | B-02 | **(완료)** 시드 데이터 (학생 13~15명: 휴·복학·장학·학사경고·재수강·8학기 시나리오, 학기 3개 학사일정·성적발표일(+ 입학·휴학 참조용 이전 학기 2022-2~2025-2, 수강 기록 없음), 장학금 16종(규칙 JSON과 1:1), 휴학생의 반영된 휴학 신청 기록, 열람실 공휴일·24시간 개방일)와 리셋 스크립트. 시드 검증: `rule_id` 집합 일치, 휴학생마다 반영된 휴학 신청 존재. 리셋은 DB만(`demo_date` 복원은 P-03). 테스트: `tests/integration/test_seed_contents.py`·`test_reset.py`, `tests/unit/test_seed_validation.py` | P0 | 1 | B-01 |
 | B-03 | **(완료)** 규칙 JSON 5종(`policies/rules/`) 검토·확정 — 학교 FAQ·학사일정 반영 완료. 남은 데모 가정 값(2026-1 신청기간, 2027-1 개강일·1/4선) 팀 합의, `source` 검증 테스트                                                                                                                                                                                                                                         | P0 | 1 | — |
+| B-04 | 서비스 계약 `app/services/contracts.py`: S-01~05 함수 시그니처·반환 구조(API_SPEC 4장 대응표·SPEC 6.1 툴 16개 기준), 쓰기 작업의 사전 검사(prepare)와 실행(commit) 분리, 오류 코드. 구현 없이 타입·Protocol만 | P0 | 1 | B-01 |
 
 ### 2.2 업무 서비스 (S)
 
