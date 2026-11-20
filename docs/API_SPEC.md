@@ -1,6 +1,6 @@
 # 자연어 기반 학사 행정 AI 에이전트 — REST API 설계안
 
-> **버전:** API v1.7 (2026-11-16) — 교차 검증 반영: 장학 판정 `PENDING_GRADES`·`scholarship_id`·대상 학기 정보(`target_term_id`, `target_semester_no`, 기준학기 확정 여부), 정규학기 공통 검사 `SCH-REGULAR-TERM`, 열람실 운영 상태(`operation`)와 운영일 관리 API, 채팅 대화 항목 원본 보관. 이전 v1.6: 장학 판정 응답에 `selection`, `apply_candidates`, 요약 제외 반영. 이전: 장학 전체 일괄 판정(`GET /api/me/scholarship-eligibility`). 이전: 대화 초기화(`DELETE /api/chat/{id}`), 대화 보관 정책. 이전: 장학 판정 3단 결과·신청 방법, 성적 응답(절사·재수강·학사경고), `APPLY_NOT_SUPPORTED`. 이전: 재휴학(`leave_kind`), 학사일정 기반 신청 기간, 승인 카드 경고 문구, 승인 주체 표기(지도교수·학과장 Mock)  
+> **버전:** API v1.8 (2026-11-20) — 서비스 계약 4.0절 추가(공통 인자 `ServiceContext`, 판정 반환·실행 예외 구분, 쓰기 함수 5종의 실행·사전 검사 함수와 담당, 계층 경계), 8장에 `FORBIDDEN` 추가. 이전 v1.7: …(기존 문구 유지)
 > **관련 설계:** `campus_ai_agent_architecture_v3.md` (아키텍처) · `campus_ai_agent_db_design_v1.1.md` (DB)  
 > **서버:** Python FastAPI (로컬 실행), Pydantic 모델 기반 — `/docs`에서 OpenAPI 문서 자동 생성  
 > **범위:** 데모 로그인, 메뉴용 조회 API, 채팅 API, 승인 카드 API, Mock 승인·관리 API  
@@ -101,6 +101,41 @@
 | GET | `/api/study-rooms` | `list_study_rooms` | `seats.list_rooms` |
 | GET | `/api/study-rooms/{room_id}/seats?window=&outlet=&available_only=` | `get_available_seats` | `seats.list_seats` |
 | GET | `/api/me/seat` | (`get_my_applications`에 포함) | `seats.get_active` |
+
+### 4.0 서비스 계약 (`backend/services/contracts.py`)
+
+REST와 GPT 툴은 같은 서비스 함수를 호출한다. 시그니처와 반환 타입의 기준은 `backend/services/contracts.py`이며, 이 절과 다르면 이 절을 먼저 고친다.
+
+**공통 인자**
+모든 서비스·판정 함수는 `(conn, ctx, ...인자)` 순서로 받는다. `conn`은 `sqlalchemy.Connection`이고, `ctx`는 `ServiceContext(student_id, demo_date, now_kst, seat_operation_check)`다. `now_kst`는 열람실 운영시간 검사에만 쓴다. 함수 안에서 현재 날짜를 직접 조회하거나 전역 상태를 쓰지 않는다.
+
+**오류 처리**
+| 함수 종류 | 실패 시 |
+|---|---|
+| 판정 (`rules.check_*`) | `ErrorBody \| None`을 반환한다. 자격 없음은 정상 결과다 |
+| 조회·실행 | `ServiceError(ErrorBody)` 예외를 던진다 |
+
+REST 계층은 예외를 2.2의 에러 형식으로, 툴 계층은 `function_call_output` JSON으로 변환한다.
+
+**쓰기 함수와 사전 검사**
+| GPT 툴 | 실행 함수 | 사전 검사 함수 | 구현 담당 |
+|---|---|---|---|
+| `apply_scholarship(scholarship_id)` | `scholarships.apply` | `rules.check_scholarship` | S-03 |
+| `apply_academic_application(type, target_term_id, reason?)` | `applications.apply_academic` | `rules.check_academic` | S-04 |
+| `assign_seat(seat_id)` | `seats.assign` | `rules.check_seat_assign(seat_id)` | S-05 |
+| `release_seat()` | `seats.release` | `rules.check_seat_release()` | S-05 |
+| `cancel_application(kind, application_id)` | `applications.cancel` | `rules.check_cancel(kind, application_id)` | kind=scholarship: S-03, academic: S-04 |
+
+- 실행 함수는 트랜잭션 안에서 사전 검사를 다시 수행한 뒤 변경한다(DB_SPEC 6.1).
+- 휴·복학 신청의 학기 수는 인자로 받지 않고 내부에서 1로 고정한다.
+- 실행 결과는 공통 `WriteResult(type, id, status, message)`다. `status`는 신청류가 `PENDING` / `CANCELLED`, 좌석이 `ASSIGNED` / `RELEASED`다. `type`은 `scholarship_application` / `academic_application` / `application_cancel` / `seat_assignment` / `seat_release`이며, `seat_assignment`만 4.7·6.1의 좌석 필드를 추가로 가진다.
+
+**계층 경계**
+- 강의 별칭(`course_query`)을 `course_id`로 바꾸는 Entity Resolver는 툴 계층에서 호출한다. 서비스는 `course_id`만 받는다.
+- 좌석 조건 인자는 서비스·툴 모두 `want_window` / `want_outlet`이다. REST의 `window` / `outlet` 쿼리는 REST 계층에서 변환한다.
+- `GET /api/me/dashboard`(여러 서비스 조합)와 `search_policy`(검색 트랙)는 서비스 계약에 포함하지 않는다.
+
+
 
 ### 4.1 `GET /api/me`
 ```json
@@ -437,6 +472,7 @@ GPT 툴 결과의 `status`/`code`와 REST 에러 `code`가 공유한다.
 | `LLM_UNAVAILABLE` | GPT API 오류 | 채팅 |
 | `LLM_USAGE_LIMIT` | ChatGPT 플랜 사용량 한도 도달 (재시도 안 함, API 키 전환 필요) | 채팅 |
 | `TOOL_LOOP_LIMIT` | 한 턴 툴 호출 8회 초과 | 채팅 |
+| `FORBIDDEN` | 타인 리소스·관리자 전용 접근 | 모든 API |
 
 ---
 
