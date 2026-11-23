@@ -15,8 +15,11 @@ Common rules (API_SPEC 4.0):
   is a normal result. Read and execution functions raise `ServiceError(ErrorBody)` on failure. The REST
   layer turns the exception into the API_SPEC 2.2 error, the tool layer into `function_call_output` JSON.
 - Writes are split into a pre-check (`rules.check_*`) and an execution function named in API_SPEC 4.0.
-  The execution function re-runs the pre-check inside its own `BEGIN IMMEDIATE` transaction before
-  changing anything (DB_SPEC 6.1).
+  The execution function runs inside the caller's transaction: the caller (approval gate) has already
+  issued `BEGIN IMMEDIATE` on `conn`, and the execution function never begins, commits or rolls back.
+  It re-runs the pre-check on the same `conn`, then changes rows, and raises `ServiceError` on failure.
+  Rollback, recording the draft as FAILED and the post-commit re-read (Verify) belong to the caller
+  (API_SPEC 4.0·6.1, DB_SPEC 6.1).
 - Response types contain only fields shown in the docs. Adding a field starts with a docs update.
 """
 from __future__ import annotations
@@ -356,7 +359,8 @@ class ScholarshipsService(Protocol):
     def apply(self, conn: Connection, ctx: ServiceContext, scholarship_id: int) -> WriteResult:
         """Execution of `apply_scholarship(scholarship_id)`, run only after the approval card [네]. S-03.
 
-        Contract: inside one `BEGIN IMMEDIATE` transaction it re-runs the pre-check
+        Contract: within the caller's transaction (`conn` is already in `BEGIN IMMEDIATE`; it never begins,
+        commits or rolls back) it re-runs the pre-check
         `rules.check_scholarship` (eligibility, application window, duplicate) and raises `ServiceError`
         if it fails; then it inserts `scholarship_applications` as PENDING. Only `application_method ==
         PORTAL` with `apply_supported` is executable; others raise APPLY_NOT_SUPPORTED (DB_SPEC 5.2).
@@ -467,7 +471,9 @@ class ApplicationsService(Protocol):
                        target_term_id: TermId, reason: str | None = None) -> WriteResult:
         """Execution of `apply_academic_application(type, target_term_id, reason?)` (SPEC 6.1). S-04.
 
-        Contract: inside one `BEGIN IMMEDIATE` transaction it re-runs the pre-check `rules.check_academic`
+        Contract: within the caller's transaction (`conn` is already in `BEGIN IMMEDIATE`; it never begins,
+        commits or rolls back) it re-runs the pre-check
+        `rules.check_academic`
         and raises `ServiceError` if it fails; it decides `leave_kind` on the server (ENROLLED → GENERAL,
         ON_LEAVE → RE_LEAVE) and inserts `academic_applications` as PENDING with `requested_semesters = 1`
         (fixed, no argument). The student's academic status does not change here (DB_SPEC 3.2).
@@ -478,7 +484,9 @@ class ApplicationsService(Protocol):
     def cancel(self, conn: Connection, ctx: ServiceContext, kind: CancelKind, application_id: int) -> WriteResult:
         """Execution of `cancel_application(kind, application_id)`. kind=SCHOLARSHIP S-03, kind=ACADEMIC S-04.
 
-        Contract: inside one `BEGIN IMMEDIATE` transaction it re-runs the pre-check `rules.check_cancel`
+        Contract: within the caller's transaction (`conn` is already in `BEGIN IMMEDIATE`; it never begins,
+        commits or rolls back) it re-runs the pre-check
+        `rules.check_cancel`
         and raises `ServiceError` if it fails; then it sets the application to CANCELLED. Only PENDING is
         cancellable (APPROVED → NOT_CANCELLABLE, DB_SPEC 8장).
         Returns `type="application_cancel"`, `status="CANCELLED"`, `id=application_id`.
@@ -546,9 +554,11 @@ class SeatsService(Protocol):
     def assign(self, conn: Connection, ctx: ServiceContext, seat_id: int) -> SeatAssignmentResult:
         """Execution of `assign_seat(seat_id)`. S-05.
 
-        Contract: inside one `BEGIN IMMEDIATE` transaction it re-runs the pre-check `rules.check_seat_assign`
-        and raises `ServiceError` if it fails; then it inserts `seat_assignments`. A unique-index violation
-        raises SEAT_TAKEN (DB_SPEC 5.4 step 5·6).
+        Contract: within the caller's transaction (`conn` is already in `BEGIN IMMEDIATE`; it never begins,
+        commits or rolls back) it re-runs the pre-check
+        `rules.check_seat_assign` and raises `ServiceError` if it fails; then it inserts `seat_assignments`.
+        A partial-unique-index violation (`IntegrityError`) is converted here into `ServiceError(SEAT_TAKEN)`;
+        the rollback is still the caller's (DB_SPEC 5.4 step 5·6).
         Returns `type="seat_assignment"`, `status="ASSIGNED"`, `id=assignment_id`, `room_name`, `seat_no`.
         """
         ...
@@ -556,7 +566,9 @@ class SeatsService(Protocol):
     def release(self, conn: Connection, ctx: ServiceContext) -> WriteResult:
         """Execution of `release_seat()`. S-05.
 
-        Contract: inside one `BEGIN IMMEDIATE` transaction it re-runs the pre-check `rules.check_seat_release`
+        Contract: within the caller's transaction (`conn` is already in `BEGIN IMMEDIATE`; it never begins,
+        commits or rolls back) it re-runs the pre-check
+        `rules.check_seat_release`
         and raises `ServiceError` if it fails; then it sets `released_at`. Allowed on closed days.
         Returns `type="seat_release"`, `status="RELEASED"`, `id=assignment_id`.
         """

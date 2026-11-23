@@ -20,7 +20,6 @@ pytest-cache-files-*/
 *.egg-info/
 dist/
 build/
-frontend/
 node_modules/
 .idea/
 .vscode/
