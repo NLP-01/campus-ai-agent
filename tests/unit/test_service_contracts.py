@@ -47,9 +47,17 @@ def test_contracts_match_docs():
 
 
 def test_every_function_takes_conn_and_ctx_first():
+    # API_SPEC 4.0 내부 함수: covers every student, so it takes `demo_date` instead of `ctx`.
+    internal = {("applications", "apply_term_transitions")}
+    transitions = protocol_function("applications.apply_term_transitions")
+    assert list(inspect.signature(transitions).parameters) == ["self", "conn", "demo_date"]
+    hints = typing.get_type_hints(transitions)
+    assert hints["conn"] is c.Connection and hints["demo_date"] is c.date
+    assert set(typing.get_type_hints(c.TermTransition)) == {"student_id", "application_id", "from", "to"}
+
     for module, protocol in c.SERVICE_PROTOCOLS.items():
         for name, function in inspect.getmembers(protocol, inspect.isfunction):
-            if name.startswith("_"):
+            if name.startswith("_") or (module, name) in internal:
                 continue
             params = list(inspect.signature(function).parameters)
             assert params[:3] == ["self", "conn", "ctx"], f"{module}.{name}"

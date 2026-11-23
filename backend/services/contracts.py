@@ -462,6 +462,17 @@ class MyApplications(TypedDict):
     active_seat: ActiveSeat | None
 
 
+# `from` is a Python keyword, so the functional TypedDict syntax keeps the key exactly as the JSON field
+# in API_SPEC 7장 `transitions[]` (`{"from": ..., "to": ...}`); read it as `item["from"]`.
+TermTransition = TypedDict("TermTransition", {
+    "student_id": int,
+    "application_id": int,
+    "from": AcademicStatus,
+    "to": AcademicStatus,
+})
+"""One applied academic-status change, as in API_SPEC 7장 `transitions[]`. Grade finalization is not listed."""
+
+
 class ApplicationsService(Protocol):
     def list_mine(self, conn: Connection, ctx: ServiceContext) -> MyApplications:
         """`get_my_applications` / GET /api/me/applications. Includes the active seat."""
@@ -490,6 +501,19 @@ class ApplicationsService(Protocol):
         and raises `ServiceError` if it fails; then it sets the application to CANCELLED. Only PENDING is
         cancellable (APPROVED → NOT_CANCELLABLE, DB_SPEC 8장).
         Returns `type="application_cancel"`, `status="CANCELLED"`, `id=application_id`.
+        """
+        ...
+
+    def apply_term_transitions(self, conn: Connection, demo_date: date) -> list[TermTransition]:
+        """Internal function, not a GPT tool or REST endpoint (API_SPEC 4.0 내부 함수). S-04; called by P-03
+        when `demo_date` changes (POST /api/admin/demo-date) and right after a Mock approval.
+
+        Applies APPROVED academic applications whose target term has started (status change and leave
+        counters) and finalizes grades of terms whose grade release date has passed (DB_SPEC 3.2).
+        Idempotent: already-applied applications and finalized grades are skipped.
+        It covers every student, so it takes no `ctx` (exception to the `(conn, ctx)` rule). It runs within
+        the caller's transaction and never begins, commits or rolls back.
+        Returns only the academic-status changes as `TermTransition` (API_SPEC 7장 `transitions[]`).
         """
         ...
 
