@@ -70,7 +70,8 @@ git show origin/main:docs/backlog.md
 ## 4. 작업 중
 
 - **백로그 범위만 구현한다.** 다른 항목의 기능을 미리 만들지 않는다.
-- **공유 파일은 최소한만 고친다:** `requirements*.txt`, `backend/main.py`, `tests/conftest.py`. 필요한 줄만 추가하고 기존 줄은 지우거나 재배치하지 않는다.
+- **공유 파일은 최소한만 고친다:** `requirements*.txt`, `backend/main.py`, `tests/conftest.py`, `backend/services/contracts.py`. 필요한 줄만 추가하고 기존 줄은 지우거나 재배치하지 않는다. `backend/services/contracts.py`는 수정 전에 사용자에게 묻는다.
+- **코드 위치는 `docs/SPEC.md` 9장을 따른다.** 9장에 없는 위치가 필요하면 먼저 묻는다.
 - **설계 기준 문서:** `docs/SPEC.md`(아키텍처), `docs/DB_SPEC.md`, `docs/API_SPEC.md`, `docs/backlog.md`, `policies/`. 문서에 없는 테이블, 툴, 엔드포인트, 의존성은 추가하지 않고 사용자에게 먼저 묻는다.
 - **Python은 항상 저장소의 `.venv`를 쓴다.** 이 문서의 `<PY>`는 8장의 경로다. PATH의 `python`은 다른 버전일 수 있으므로 쓰지 않는다.
 - **테스트:** pytest 실행 시 `cache_dir`나 `--basetemp`를 따로 지정하지 않는다. GPT 실호출 테스트는 사용자가 요청할 때만 실행한다(각자 ChatGPT Plus 사용량 차감).
@@ -191,3 +192,4 @@ git push -u origin <브랜치 이름>
 - `.env`는 `.env.example`을 복사해서 각자 만든다
 - ChatGPT 로그인은 각자 자기 계정으로: `<PY> -m scripts.chatgpt_login login`
 - 토큰 파일(`.local/`)은 절대 공유하거나 커밋하지 않는다
+- 처음 설치 순서는 `README.md`를 따른다.
