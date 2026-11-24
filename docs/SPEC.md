@@ -1,11 +1,12 @@
 # 자연어 기반 학사 행정 AI 에이전트 — 최종 시스템 아키텍처
 
 > **문서 유형:** NLP 기말 팀 프로젝트 설계안  
-> **버전:** v3.9 — GPT + 직접 구현한 NLP 검색 + 승인 게이트(Approval Gate)  
-> **수정일:** 2026-11-19  
-> **관련 설계:** `DB_SPEC.md` (DB v1.5, 13개 테이블) · `API_SPEC.md` (REST API v1.7)  
+> **버전:** v3.10 — GPT + 직접 구현한 NLP 검색 + 승인 게이트(Approval Gate)  
+> **수정일:** 2026-11-23  
+> **관련 설계:** `DB_SPEC.md` (DB v1.6, 13개 테이블) · `API_SPEC.md` (REST API v1.10)  
 > **실행 환경:** 로컬 웹 애플리케이션 + GPT API(인터넷 필요)  
 > **데이터 범위:** 학생·강의·성적·신청·좌석은 가상(Mock) 데이터. RAG 코퍼스는 **서경대 규정 223개 조항**(학칙은 2026학년도 요람, 시험·성적·휴·복학·장학금 지급·수강신청 세칙·학사경고·수업 운영·학술정보관 규정은 2024. 9. 1. 규정집, 재입학 세칙은 요람) + **학사 운영 안내 21개**(휴·복학·성적·장학·출결·열람실 FAQ·공지·학사일정) = 총 244개(`policies/chunks.jsonl`)  
+> **v3.10 변경:** 9장 디렉터리를 실제 저장소 구조로 다시 작성(예정 파일 표시, `backend/actions`·`admin`·`policies` 삭제, 프론트 소스 공유), 참조 파일명 정리(8.2 → `API_SPEC.md`), 관련 설계 버전 갱신.  
 > **v3.9 변경:** A-04·A-04b 교차 검증 반영 — `parallel_tool_calls:false` 전송 계약, `output_item.done` 원형 보존과 `response.completed` 완료 확인의 역할 분리, 승인된 SC-001과 별도 암호화 왕복 진단의 완료 근거, API 키 실호출·원격 확인 제외 범위 명시(2.1, 6.5).  
 > **v3.8 변경:** 교차 검증 반영 — 요청마다 `instructions`에 데모 날짜·학기 컨텍스트 주입(1.4), 추론 항목(`reasoning.encrypted_content`) 보관·재전송과 `response.completed` 기준 결과 수집(2.1, 6.5), 한 응답의 여러 툴 호출 처리 순서(6.3), 장학 판정 `PENDING_GRADES`·정규학기 8학기 공통 조건·`target_semester_no`·신입생·복학 예정자 처리(5.2), 재휴학 신청기간을 정규 기간으로 제한(5.3), 열람실 휴관일·시험기간 24시간 개방(5.4, `library_operation_days`), 판정 범위(현재 카운터 기준) 명시(1.4)  
 > **v3.7 변경:** 장학 판정의 확인 불가 조건을 `extra_requirements`(본인 증빙)와 `selection`(학교 선발)로 분리, 요약 제외 표시와 일괄 판정 답변 형식 추가  
@@ -603,7 +604,7 @@ policies/
 
 ### 8.2 API
 
-API 상세(엔드포인트, 요청·응답 형식, 에러 코드, 승인 카드 스키마)는 **`campus_ai_agent_api_design_v1.0.md`**를 따른다. 요약:
+API 상세(엔드포인트, 요청·응답 형식, 에러 코드, 승인 카드 스키마)는 **`API_SPEC.md`**를 따른다. 요약:
 
 - **조회 API (메뉴 경로):** `/api/me/...`, `/api/scholarships`, `/api/study-rooms` — GPT 툴과 같은 서비스 함수를 공유하며 메뉴는 조회 전용.
 - **채팅 API:** `POST /api/chat`, `GET /api/chat/{id}` — 응답에 텍스트·툴 활동·승인 카드 메시지 포함.
@@ -614,46 +615,60 @@ API 상세(엔드포인트, 요청·응답 형식, 에러 코드, 승인 카드 
 
 ## 9. 권장 프로젝트 디렉터리
 
+실제 저장소 구조다. `(예정)`은 아직 없는 파일·폴더이며 괄호 안은 담당 백로그 ID다. 여기에 없는 위치가 필요하면 먼저 이 장을 갱신한다.
+
 ```text
 campus-ai-agent/
-├── frontend/
-│   └── src/
-│       ├── pages/               # Login, Dashboard, AgentChat
-│       └── components/          # ResultPanel, ActionConfirm
+├── frontend/                    # React + Vite 포털 (예정, F-01~05). 소스는 공유, 빌드 산출물(dist/)·node_modules/는 git 제외
 ├── backend/
-│   ├── main.py
-│   ├── api/                     # chat, dashboard, actions
+│   ├── main.py                  # FastAPI 앱, 라우터 연결 (예정)
+│   ├── api/                     # REST 라우터 (예정, P-01~03): API_SPEC 10장 구성
+│   │   └── demo.py · me.py · scholarships.py · study_rooms.py · chat.py · actions.py · admin.py
 │   ├── agent/
-│   │   ├── orchestrator.py      # GPT ↔ Tool 호출 루프, 일시 정지/재개
-│   │   ├── llm_client.py        # LLM 어댑터 (chatgpt_plan / api_key), done 원형 보존·completed 완료 확인
-│   │   ├── chatgpt_auth.py      # Sign in with ChatGPT 로그인·토큰 갱신 (로컬 1회 로그인)
+│   │   ├── orchestrator.py      # GPT ↔ Tool 호출 루프, 일시 정지/재개 (A-01)
+│   │   ├── ports.py             # 엔진 의존 포트: ModelPort, ContextProvider, ToolAccess, ApprovalPort
+│   │   ├── conversation.py      # 대화·턴·툴 호출 값 객체 (메모리 전용)
 │   │   ├── conversations.py     # 대화 기록 메모리 저장소, 출력 항목 원본·순서 보관 (6.5)
-│   │   ├── tool_registry.py     # requires_approval 플래그 포함
-│   │   ├── tool_schemas.py
-│   │   ├── approval_gate.py     # 쓰기 Tool 가로채기, 승인 카드 템플릿, 다중 호출 처리
-│   │   └── runtime_context.py   # instructions에 붙일 데모 날짜·학기 컨텍스트
-│   ├── nlp/
-│   │   ├── tokenizer.py         # 한국어 토큰화/정규화
-│   │   ├── bm25_index.py        # 어휘 검색
-│   │   ├── embedder.py          # 문장 임베딩 + 캐시
-│   │   ├── hybrid_retriever.py  # BM25 + 임베딩 + RRF
-│   │   ├── policy_retriever.py  # 학칙 RAG
-│   │   └── entity_resolver.py   # 강의명/장학금명 의미 검색
-│   ├── services/                # grades, scholarships, leave_return, seats, attendance
-│   ├── rules/                   # eligibility, validators
-│   ├── actions/                 # drafts, executor, verifier
-│   ├── admin/                   # Mock 승인(지도교수·학과장 역할), 학기 전환, 리셋
-│   ├── db/                      # models, session(BEGIN IMMEDIATE 설정), seed
-│   └── policies/                # Markdown 학칙 + JSON 규칙
+│   │   ├── llm_client.py        # LLM 어댑터 (chatgpt_plan / api_key), done 원형 보존·completed 완료 확인 (A-04)
+│   │   ├── chatgpt_auth.py      # Sign in with ChatGPT 로그인·토큰 갱신 (로컬 1회 로그인)
+│   │   ├── (툴 레지스트리)       # 툴 16개 스키마·설명문, requires_approval 플래그 (예정, A-02a)
+│   │   ├── approval_gate.py     # ApprovalPort 구현: 쓰기 Tool 보류, 승인 카드, confirm/decline, 만료·SUPERSEDED (예정, G-01~03)
+│   │   └── runtime_context.py   # ContextProvider 구현: instructions에 붙일 데모 날짜·학기 컨텍스트 (예정, A-02b)
+│   ├── rules/
+│   │   ├── validators.py        # 규칙 JSON 무결성·source 검증 (B-03)
+│   │   └── (판정 함수)           # rules.check_* — 장학·휴복학·좌석·취소 사전 검사 (예정, S-03~05)
+│   ├── services/
+│   │   ├── contracts.py         # 서비스 계약: ServiceContext, ServiceError, 반환 타입, Protocol (B-04, API_SPEC 4.0)
+│   │   ├── (계약 모듈)           # students · terms · grades · courses · attendance · scholarships · applications · seats (예정, B-05·S-01~05)
+│   │   └── (데모 설정 저장소)     # demo_date·seat_operation_check 읽기·쓰기·기본값 복원 (예정, B-05, DB_SPEC 7장)
+│   ├── nlp/                     # 한국어 토큰화, BM25, 임베딩, RRF, 학칙 검색, Entity Resolver (예정, N-01~06)
+│   └── db/
+│       ├── schema.sql           # DB_SPEC 4장 DDL 13개 테이블
+│       ├── schema.py            # DDL 실행 (B-01)
+│       ├── session.py           # SQLAlchemy 엔진 (foreign_keys, BEGIN IMMEDIATE, busy_timeout) (B-01)
+│       ├── seed.py              # 시드 적재·검증 (B-02)
+│       └── seed_data.py         # 가상 시드 데이터 (B-02)
+├── policies/                    # 규정 코퍼스·규칙 JSON (7.3)
 ├── scripts/
-│   ├── seed.py                  # 시드 데이터 생성
-│   └── reset.py                 # 데모 상태 초기화
-├── logs/                        # JSONL 에이전트 로그 (git 제외)
-├── tests/                      # 업무, 권한, 승인 게이트, 좌석 동시성, E2E 데모 시나리오
-├── .env.example                # LLM_BACKEND, OPENAI_API_KEY, 토큰 파일 경로 등 항목 예시; 실제 비밀값 미포함
-├── .gitignore                  # .env, ChatGPT 토큰 파일, logs/, DB 파일 제외
-└── README.md
+│   ├── seed.py                  # 시드 DB 생성
+│   ├── reset.py                 # 데모 DB 초기화
+│   ├── chatgpt_login.py         # ChatGPT 로그인·상태 확인
+│   ├── smoke_llm_adapter.py     # LLM 어댑터 실호출 점검 (명시적 실행만)
+│   └── diagnose_reasoning_roundtrip.py  # A-04b 진단
+├── tests/                       # unit / contract / integration: 업무, 권한, 승인 게이트, 좌석 동시성, E2E 데모 시나리오
+├── specs/                       # 기능별 Spec Kit 산출물 (spec·plan·tasks)
+├── .specify/                    # Spec Kit 설정, 헌장(memory/constitution.md)
+├── docs/                        # 기준 문서 (SPEC, DB_SPEC, API_SPEC, backlog)
+├── var/                         # 실행 중 데모 설정 demo_settings.json (예정, git 제외)
+├── logs/                        # JSONL 에이전트 로그 (예정, git 제외)
+├── .env.example                 # LLM_BACKEND, 토큰 파일 경로 등 항목 예시; 실제 비밀값 미포함
+├── .gitignore                   # .env, ChatGPT 토큰 파일, logs/, DB 파일, 빌드 산출물 제외
+├── .gitattributes               # 줄바꿈 LF 고정 (.ps1·.bat은 CRLF)
+├── AGENTS.md                    # 작업 규칙
+└── README.md                    # 설치 순서
 ```
+
+규칙·코퍼스는 루트 `policies/`에 있으며 `backend/` 아래에 두지 않는다. 승인 실행·관리 기능은 별도 `actions/`·`admin/` 폴더 없이 `agent/approval_gate.py`와 `api/actions.py`·`api/admin.py`, 서비스 계약 모듈로 나눈다.
 
 `.env`에 있는 GPT API 키를 프런트엔드나 저장소에 노출하지 않는다.
 

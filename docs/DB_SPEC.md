@@ -1,7 +1,8 @@
 # 자연어 기반 학사 행정 AI 에이전트 — Mock DB 설계안
 
-> **버전:** DB v1.5 (2026-11-16)  
-> **관련 설계:** `campus_ai_agent_architecture_v3.md` (GPT + NLP 검색 + 승인 게이트)  
+> **버전:** DB v1.6 (2026-11-23)  
+> **관련 설계:** `SPEC.md` (아키텍처: GPT + NLP 검색 + 승인 게이트) · `API_SPEC.md` (REST API·서비스 계약)  
+> **v1.6 변경:** 7장에 데모 설정 저장 방식 명시(`DEMO_DATE_DEFAULT` 기본값, `var/demo_settings.json`에 `demo_date`·`seat_operation_check` 저장, 리셋 시 삭제), 관련 설계 참조를 `SPEC.md`·`API_SPEC.md`로 정리.  
 > **v1.5 변경:** 교차 검증 반영. 장학금 16종을 규칙 JSON과 1:1로 시드(대상 2027-1), 학생별 기준학기·`target_semester_no`·`PENDING_GRADES` 판정 정의, 정규학기 8학기 공통 조건, 복학 예정자 장학 판정, 재휴학은 정규 신청기간만, 휴학생 시드에 반영된 휴학 신청 기록 필수, 열람실 운영일 예외 테이블 `library_operation_days` 추가(13개), 시나리오·테스트 갱신.  
 > **v1.4 변경:** 성적·장학·출결·열람실 도메인 보강. `students`에 등록 학기 수·소득구간(가상), `enrollments`에 재수강 표시·평점 제외 사유·데모용 예정 성적, `academic_terms`에 성적발표일, `scholarships`에 신청 방법 추가. 평점 소수 셋째 자리 절사, 학사경고 예외, 장학 시나리오를 신청형(면학A장학금)으로 교체, 좌석 이용 자격(재학·휴학생)·운영시간 반영.  
 > **v1.3 변경:** 학교 FAQ·공지·2026 학사일정 반영. `academic_terms`에 휴·복학 신청 시작일·종료일·수업일수 1/4선 추가, `students`에 입학 유형·최근 입학 학기·연속 휴학 학기 수 추가, `academic_applications`에 휴학 구분(일반휴학/재휴학) 추가, 재휴학 신청 지원, 승인 주체를 지도교수·학과장(Mock)으로 표기, 시나리오·테스트 갱신.  
@@ -649,6 +650,8 @@ sequenceDiagram
 시드 스크립트는 규칙 JSON의 `rule_id` 집합과 `scholarships.rule_id` 집합이 같은지 시작 시 검사하고, 다르면 실행을 멈춘다.
 
 **재현 가능한 데모 날짜**는 예를 들어 `2026-11-16`처럼 설정 파일에 고정한다. SQL의 `CURRENT_TIMESTAMP`는 기록 시각에 쓰되, 신청 마감/대상 학기 판단은 **서버가 주입하는 `demo_date`**를 사용해야 테스트 실행 시점이 바뀌어도 결과가 일정하다.
+
+**데모 설정 저장:** `demo_date` 기본값은 `.env`의 `DEMO_DATE_DEFAULT`(없으면 `2026-11-16`)이고, 실행 중 Mock 패널에서 바뀐 값은 `var/demo_settings.json`(git 제외)에 저장한다. 좌석 운영 검사 설정 `seat_operation_check`(기본 `true`)도 같은 파일에 둔다. 리셋은 이 파일을 지워 두 값을 기본값으로 되돌린다.
 
 **리셋:** `scripts/reset.py`(또는 `/api/admin/reset`)는 DB 파일을 삭제하고 DDL·시드를 다시 실행하며 `demo_date`를 기본값으로 되돌린다. 시연 전에 항상 실행한다.
 

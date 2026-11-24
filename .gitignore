@@ -10,6 +10,7 @@
 *.db-*
 *.sqlite*
 logs/
+var/
 *.log
 .venv/
 venv/
@@ -20,7 +21,6 @@ pytest-cache-files-*/
 *.egg-info/
 dist/
 build/
-frontend/
 node_modules/
 .idea/
 .vscode/

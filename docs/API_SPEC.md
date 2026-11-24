@@ -1,7 +1,7 @@
 # 자연어 기반 학사 행정 AI 에이전트 — REST API 설계안
 
-> **버전:** API v1.8 (2026-11-20) — 서비스 계약 4.0절 추가(공통 인자 `conn`·`ServiceContext`, 판정 반환·실행 예외 구분, 쓰기 함수 5종의 실행·사전 검사 함수와 담당, `WriteResult`, 계층 경계), 8장에 `FORBIDDEN` 추가. 이전 v1.7: 교차 검증 반영: 장학 판정 `PENDING_GRADES`·`scholarship_id`·대상 학기 정보(`target_term_id`, `target_semester_no`, 기준학기 확정 여부), 정규학기 공통 검사 `SCH-REGULAR-TERM`, 열람실 운영 상태(`operation`)와 운영일 관리 API, 채팅 대화 항목 원본 보관. 이전 v1.6: 장학 판정 응답에 `selection`, `apply_candidates`, 요약 제외 반영. 이전: 장학 전체 일괄 판정(`GET /api/me/scholarship-eligibility`). 이전: 대화 초기화(`DELETE /api/chat/{id}`), 대화 보관 정책. 이전: 장학 판정 3단 결과·신청 방법, 성적 응답(절사·재수강·학사경고), `APPLY_NOT_SUPPORTED`. 이전: 재휴학(`leave_kind`), 학사일정 기반 신청 기간, 승인 카드 경고 문구, 승인 주체 표기(지도교수·학과장 Mock)
-> **관련 설계:** `campus_ai_agent_architecture_v3.md` (아키텍처) · `campus_ai_agent_db_design_v1.1.md` (DB)  
+> **버전:** API v1.10 (2026-11-23) — 4.0에 내부 함수 `applications.apply_term_transitions(conn, demo_date)`와 `TermTransition` 추가, 관련 설계 참조를 `SPEC.md`·`DB_SPEC.md`로 정리. 이전 v1.9: 실행 함수의 트랜잭션 주체를 호출하는 쪽(승인 게이트)으로 명시(4.0, 6.1, DB_SPEC 6.1 정합성과 일치). 이전 v1.8: 서비스 계약 4.0절 추가(공통 인자 `conn`·`ServiceContext`, 판정 반환·실행 예외 구분, 쓰기 함수 5종의 실행·사전 검사 함수와 담당, `WriteResult`, 계층 경계), 8장에 `FORBIDDEN` 추가. 이전 v1.7: 교차 검증 반영: 장학 판정 `PENDING_GRADES`·`scholarship_id`·대상 학기 정보(`target_term_id`, `target_semester_no`, 기준학기 확정 여부), 정규학기 공통 검사 `SCH-REGULAR-TERM`, 열람실 운영 상태(`operation`)와 운영일 관리 API, 채팅 대화 항목 원본 보관. 이전 v1.6: 장학 판정 응답에 `selection`, `apply_candidates`, 요약 제외 반영. 이전: 장학 전체 일괄 판정(`GET /api/me/scholarship-eligibility`). 이전: 대화 초기화(`DELETE /api/chat/{id}`), 대화 보관 정책. 이전: 장학 판정 3단 결과·신청 방법, 성적 응답(절사·재수강·학사경고), `APPLY_NOT_SUPPORTED`. 이전: 재휴학(`leave_kind`), 학사일정 기반 신청 기간, 승인 카드 경고 문구, 승인 주체 표기(지도교수·학과장 Mock)
+> **관련 설계:** `SPEC.md` (아키텍처) · `DB_SPEC.md` (DB)  
 > **서버:** Python FastAPI (로컬 실행), Pydantic 모델 기반 — `/docs`에서 OpenAPI 문서 자동 생성  
 > **범위:** 데모 로그인, 메뉴용 조회 API, 채팅 API, 승인 카드 API, Mock 승인·관리 API  
 > **주의:** 모든 데이터는 시연용 가상 데이터이며 실제 학교 시스템과 연동하지 않는다.
@@ -126,7 +126,7 @@ REST 계층은 예외를 2.2의 에러 형식으로, 툴 계층은 `function_cal
 | `release_seat()` | `seats.release` | `rules.check_seat_release()` | S-05 |
 | `cancel_application(kind, application_id)` | `applications.cancel` | `rules.check_cancel(kind, application_id)` | kind=scholarship: S-03, academic: S-04 |
 
-- 실행 함수는 트랜잭션 안에서 사전 검사를 다시 수행한 뒤 변경한다(DB_SPEC 6.1).
+- 실행 함수는 **호출하는 쪽(승인 게이트)이 연 트랜잭션 안에서** 실행된다. 받은 `conn`은 이미 `BEGIN IMMEDIATE` 상태이며, 실행 함수는 `BEGIN`·`COMMIT`·`ROLLBACK`을 하지 않는다. 같은 `conn`으로 사전 검사를 다시 수행한 뒤 변경하고, 실패하면 `ServiceError`를 던진다. 롤백, 초안의 `FAILED` 기록, 커밋 후 재조회(Verify)는 호출하는 쪽이 한다(DB_SPEC 6.1 정합성).
 - 휴·복학 신청의 학기 수는 인자로 받지 않고 내부에서 1로 고정한다.
 - 실행 결과는 공통 `WriteResult(type, id, status, message)`다. `status`는 신청류가 `PENDING` / `CANCELLED`, 좌석이 `ASSIGNED` / `RELEASED`다. `type`은 `scholarship_application` / `academic_application` / `application_cancel` / `seat_assignment` / `seat_release`이며, `seat_assignment`만 4.7·6.1의 좌석 필드를 추가로 가진다.
 
@@ -134,6 +134,12 @@ REST 계층은 예외를 2.2의 에러 형식으로, 툴 계층은 `function_cal
 - 강의 별칭(`course_query`)을 `course_id`로 바꾸는 Entity Resolver는 툴 계층에서 호출한다. 서비스는 `course_id`만 받는다.
 - 좌석 조건 인자는 서비스·툴 모두 `want_window` / `want_outlet`이다. REST의 `window` / `outlet` 쿼리는 REST 계층에서 변환한다.
 - `GET /api/me/dashboard`(여러 서비스 조합)와 `search_policy`(검색 트랙)는 서비스 계약에 포함하지 않는다.
+
+**내부 함수**
+- `applications.apply_term_transitions(conn, demo_date) -> list[TermTransition]` — GPT 툴·REST가 아니다. P-03이 `demo_date` 변경 시(7장 `POST /api/admin/demo-date`)와 Mock 승인 직후에 호출하고, S-04가 구현한다.
+- 휴·복학 학적 반영과 성적발표일이 지난 학기의 성적 확정을 모두 처리한다(DB_SPEC 3.2). 멱등이다(이미 반영된 신청·확정된 성적은 건너뜀).
+- 전체 학생이 대상이므로 `(conn, ctx)` 공통 인자 규칙의 예외다. 실행 함수와 같이 호출하는 쪽이 연 트랜잭션 안에서 실행되며 `BEGIN`·`COMMIT`·`ROLLBACK`을 하지 않는다.
+- `TermTransition`은 7장 응답 `transitions[]` 항목(`student_id`, `application_id`, `from`, `to`)과 같으며 학적 반영 건만 담는다. 성적 확정 건은 반환 목록에 넣지 않는다.
 
 
 
@@ -380,7 +386,7 @@ MVP는 **비스트리밍**(턴이 끝나면 한 번에 응답)이다. 툴 호출
 
 ### 6.1 `POST /api/actions/{action_id}/confirm` — [네]
 1. 세션 학생이 초안 소유자인지 확인 (아니면 404)
-2. `BEGIN IMMEDIATE` → 초안 상태·만료 재확인 → 자격 재검사 → 실행 → 초안 `CONFIRMED` → `COMMIT`
+2. 승인 게이트가 `BEGIN IMMEDIATE` → 초안 상태·만료 재확인 → 실행 함수 호출(내부에서 자격 재검사·변경) → 초안 `CONFIRMED` → `COMMIT`. 실행 함수가 `ServiceError`를 던지면 롤백한 뒤 **별도 트랜잭션**으로 초안을 `FAILED` + `error_code`로 기록한다(DB_SPEC 6.1)
 3. 결과 재조회 후 GPT에 `function_call_output`으로 전달하고 Agent 루프 재개
 4. 루프 결과를 `POST /api/chat`과 **같은 형식**으로 반환
 
