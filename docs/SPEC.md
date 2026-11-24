@@ -615,7 +615,7 @@ API 상세(엔드포인트, 요청·응답 형식, 에러 코드, 승인 카드 
 
 ## 9. 권장 프로젝트 디렉터리
 
-실제 저장소 구조다. `(예정)`은 아직 없는 파일·폴더이며 괄호 안은 담당 백로그 ID다. 여기에 없는 위치가 필요하면 먼저 이 장을 갱신한다.
+실제 저장소 구조다. `(예정)`은 아직 없는 파일·폴더이며 괄호 안은 담당 백로그 ID다. 여기에 없는 위치가 필요하면 먼저 이 장을 갱신한다. 
 
 ```text
 campus-ai-agent/
@@ -671,6 +671,8 @@ campus-ai-agent/
 규칙·코퍼스는 루트 `policies/`에 있으며 `backend/` 아래에 두지 않는다. 승인 실행·관리 기능은 별도 `actions/`·`admin/` 폴더 없이 `agent/approval_gate.py`와 `api/actions.py`·`api/admin.py`, 서비스 계약 모듈로 나눈다.
 
 `.env`에 있는 GPT API 키를 프런트엔드나 저장소에 노출하지 않는다.
+
+rules.check_*는 backend/rules/ 아래 도메인별 파일에 구현하고 backend/rules/__init__.py에서 다시 내보낸다(from backend import rules)
 
 ---
 
