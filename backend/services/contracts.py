@@ -180,9 +180,18 @@ class TermSummary(TypedDict):
     label: str
 
 
+class TermsResponse(TypedDict):
+    """GET /api/terms (API_SPEC 4장 목록 응답). Current and next term are computed from `ctx.demo_date` (B-05);
+    `None` when no such term exists."""
+
+    terms: list[TermSummary]
+    current_term_id: TermId | None
+    next_term_id: TermId | None
+
+
 class TermsService(Protocol):
-    def list_terms(self, conn: Connection, ctx: ServiceContext) -> list[TermSummary]:
-        """GET /api/terms. No GPT tool. Only the documented fields (API_SPEC 4.2 `current_term`)."""
+    def list_terms(self, conn: Connection, ctx: ServiceContext) -> TermsResponse:
+        """GET /api/terms. No GPT tool. Items use the documented fields (API_SPEC 4.2 `current_term`)."""
         ...
 
 
