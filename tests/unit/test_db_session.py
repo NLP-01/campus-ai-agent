@@ -1,5 +1,6 @@
 """US1: per-connection pragmas and BEGIN IMMEDIATE write serialization (B-01)."""
 import sqlite3
+from contextlib import closing
 
 import pytest
 from sqlalchemy import exc, text
@@ -8,8 +9,11 @@ from backend.db import schema, session
 
 
 def _pragma(engine, name):
-    with engine.connect() as c:
-        return c.exec_driver_sql(f"PRAGMA {name}").scalar()
+    try:
+        with engine.connect() as c:
+            return c.exec_driver_sql(f"PRAGMA {name}").scalar()
+    finally:
+        engine.dispose()
 
 
 def test_foreign_keys_on_every_connection(db_path):
@@ -47,7 +51,7 @@ def test_make_engine_creates_no_tables(db_path):
     with engine.connect() as c:
         c.exec_driver_sql("SELECT 1")
     engine.dispose()
-    with sqlite3.connect(db_path) as c:
+    with closing(sqlite3.connect(db_path)) as c:
         assert c.execute("SELECT COUNT(*) FROM sqlite_master WHERE type='table'").fetchone()[0] == 0
 
 

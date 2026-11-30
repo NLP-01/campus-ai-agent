@@ -1,6 +1,7 @@
 """US1: 13 tables, DDL drift guard, and constraint enforcement (B-01)."""
 import re
 import sqlite3
+from contextlib import closing
 from pathlib import Path
 
 import pytest
@@ -56,7 +57,7 @@ def conn(db_path):
 
 def test_exactly_13_tables(db_path):
     schema.create_schema(db_path)
-    with sqlite3.connect(db_path) as c:
+    with closing(sqlite3.connect(db_path)) as c:
         names = {r[0] for r in c.execute(
             "SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'")}
     assert names == EXPECTED_TABLES
@@ -72,7 +73,7 @@ def test_schema_sql_matches_db_spec_ddl():
 
 def test_indexes_exist(db_path):
     schema.create_schema(db_path)
-    with sqlite3.connect(db_path) as c:
+    with closing(sqlite3.connect(db_path)) as c:
         names = {r[0] for r in c.execute("SELECT name FROM sqlite_master WHERE type='index'")}
     assert EXPECTED_INDEXES <= names
 
