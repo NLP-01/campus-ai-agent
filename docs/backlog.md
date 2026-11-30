@@ -1,9 +1,9 @@
 # 자연어 기반 학사 행정 AI 에이전트 — 프로덕트 백로그
 
 > **작성일:** 2026-11-16  
-> **수정일:** 2026-11-23  
+> **수정일:** 2026-11-30  
 > **상태 표시:** 구현·테스트가 모두 끝나 main에 머지된 항목은 설명 맨 앞에 `**(완료)**`를 붙인다. 선행 조건 판단은 이 표시만 기준으로 한다(`AGENTS.md` 3장). 선행 열의 `S-*`는 S-01~S-05 전부를 뜻한다.  
-> **기준 문서:** `SPEC.md` (아키텍처 v3.10) · `DB_SPEC.md` (DB v1.6) · `API_SPEC.md` (API v1.10) · `policies/` (서경대 규정 코퍼스)  
+> **기준 문서:** `SPEC.md` (아키텍처 v3.10) · `DB_SPEC.md` (DB v1.6) · `API_SPEC.md` (API v1.11) · `policies/` (서경대 규정 코퍼스)  
 > **기간:** 4주  
 > **목표:** 5개 업무를 자연어로 끝까지 수행하는 완성된 에이전트
 
@@ -29,7 +29,7 @@
 | B-02 | **(완료)** 시드 데이터 (학생 13~15명: 휴·복학·장학·학사경고·재수강·8학기 시나리오, 학기 3개 학사일정·성적발표일(+ 입학·휴학 참조용 이전 학기 2022-2~2025-2, 수강 기록 없음), 장학금 16종(규칙 JSON과 1:1), 휴학생의 반영된 휴학 신청 기록, 열람실 공휴일·24시간 개방일)와 리셋 스크립트. 시드 검증: `rule_id` 집합 일치, 휴학생마다 반영된 휴학 신청 존재. 리셋은 DB만(`demo_date` 복원은 P-03). 테스트: `tests/integration/test_seed_contents.py`·`test_reset.py`, `tests/unit/test_seed_validation.py` | P0 | 1 | B-01 |
 | B-03 | **(완료)** 규칙 JSON 5종(`policies/rules/`) 검토·확정 — 학교 FAQ·학사일정 반영 완료. 남은 데모 가정 값(2026-1 신청기간, 2027-1 개강일·1/4선) 팀 합의, `source` 검증 테스트                                                                                                                                                                                                                                          | P0 | 1 | — |
 | B-04 | **(완료)** 서비스 계약 `backend/services/contracts.py`: S-01~05 함수 시그니처·반환 구조(API_SPEC 4장 대응표·SPEC 6.1 툴 16개 기준), 쓰기 작업의 판정 함수(rules.check_*)와 실행 함수 분리(API_SPEC 4.0), 오류 코드. 구현 없이 타입·Protocol만                                                                                                                                                                                                 | P0 | 1 | B-01 |
-| B-05 | 공통 기반: `demo_date` 기준 현재·다음 학기 계산과 `target_semester_no`(DB_SPEC 3.2), 데모 설정 저장소(DB_SPEC 7장: 기본값·읽기·쓰기·기본값 복원), `ServiceContext` 생성 함수, `students.get_profile`, `terms.list_terms` | P0 | 1 | B-04 |
+| B-05 | 공통 기반: `demo_date` 기준 현재·다음 학기 계산과 `target_semester_no`(DB_SPEC 3.2), 데모 설정 저장소(DB_SPEC 7장: 기본값·읽기·쓰기·기본값 복원), `ServiceContext` 생성 함수, `students.get_profile`, `terms.list_terms`(현재·다음 학기 ID 포함, API_SPEC 4장) | P0 | 1 | B-04 |
 
 ### 2.2 업무 서비스 (S)
 
@@ -77,8 +77,8 @@
 
 | ID | 항목 | 우선순위 | 주차 | 선행              |
 |---|---|---|---|-----------------|
-| P-01 | 데모 로그인·세션, 메뉴용 조회 API 13개, `applications.list_mine` 구현 | P0 | 2 | S-*             |
-| P-02 | 채팅 API, 승인 API (응답 형식, `invalidate` 필드) | P0 | 3 | A-01, G-02      |
+| P-01 | 데모 로그인·세션(로그인 목록 `scenario`는 `backend/db/seed_data.py` 시드 상수, API_SPEC 3장), 메뉴용 조회 API 13개, `applications.list_mine` 구현 | P0 | 2 | S-*             |
+| P-02 | 채팅 API, 승인 API (응답 형식, `invalidate` 필드), 시연용 프론트 빌드 결과물 정적 서빙(API_SPEC 10장) | P0 | 3 | A-01, G-02      |
 | P-03 | Mock 승인·관리 API (지도교수·학과장 역할 승인/반려, `demo_date` 변경, 열람실 운영일 예외·운영 검사 토글, 리셋 — B-02의 DB 리셋에 `demo_date` 기본값 복원을 더함) | P1 | 3 | S-04, B-02, B-05 |
 
 ### 2.7 프론트 (F)

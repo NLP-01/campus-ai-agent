@@ -1,6 +1,6 @@
 # 자연어 기반 학사 행정 AI 에이전트 — REST API 설계안
 
-> **버전:** API v1.10 (2026-11-23) — 4.0에 내부 함수 `applications.apply_term_transitions(conn, demo_date)`와 `TermTransition` 추가, 관련 설계 참조를 `SPEC.md`·`DB_SPEC.md`로 정리. 이전 v1.9: 실행 함수의 트랜잭션 주체를 호출하는 쪽(승인 게이트)으로 명시(4.0, 6.1, DB_SPEC 6.1 정합성과 일치). 이전 v1.8: 서비스 계약 4.0절 추가(공통 인자 `conn`·`ServiceContext`, 판정 반환·실행 예외 구분, 쓰기 함수 5종의 실행·사전 검사 함수와 담당, `WriteResult`, 계층 경계), 8장에 `FORBIDDEN` 추가. 이전 v1.7: 교차 검증 반영: 장학 판정 `PENDING_GRADES`·`scholarship_id`·대상 학기 정보(`target_term_id`, `target_semester_no`, 기준학기 확정 여부), 정규학기 공통 검사 `SCH-REGULAR-TERM`, 열람실 운영 상태(`operation`)와 운영일 관리 API, 채팅 대화 항목 원본 보관. 이전 v1.6: 장학 판정 응답에 `selection`, `apply_candidates`, 요약 제외 반영. 이전: 장학 전체 일괄 판정(`GET /api/me/scholarship-eligibility`). 이전: 대화 초기화(`DELETE /api/chat/{id}`), 대화 보관 정책. 이전: 장학 판정 3단 결과·신청 방법, 성적 응답(절사·재수강·학사경고), `APPLY_NOT_SUPPORTED`. 이전: 재휴학(`leave_kind`), 학사일정 기반 신청 기간, 승인 카드 경고 문구, 승인 주체 표기(지도교수·학과장 Mock)
+> **버전:** API v1.11 (2026-11-30) — 프론트 연동 공백 정리: 목록 응답 형식(2.1·4장), `GET /api/terms`에 `current_term_id`·`next_term_id`, 로그인 목록 `scenario`의 출처(3장), 대화 복원의 사용자 메시지(`text` + `role: "user"`)와 응답 예시(5.3), 카드 상태 응답(6.3), 관리자 토큰 전달 방식·`GET /api/admin/seat-hours-check`·관리 API 응답 예시(7장). 이전 v1.10: 4.0에 내부 함수 `applications.apply_term_transitions(conn, demo_date)`와 `TermTransition` 추가, 관련 설계 참조를 `SPEC.md`·`DB_SPEC.md`로 정리. 이전 v1.9: 실행 함수의 트랜잭션 주체를 호출하는 쪽(승인 게이트)으로 명시(4.0, 6.1, DB_SPEC 6.1 정합성과 일치). 이전 v1.8: 서비스 계약 4.0절 추가(공통 인자 `conn`·`ServiceContext`, 판정 반환·실행 예외 구분, 쓰기 함수 5종의 실행·사전 검사 함수와 담당, `WriteResult`, 계층 경계), 8장에 `FORBIDDEN` 추가. 이전 v1.7: 교차 검증 반영: 장학 판정 `PENDING_GRADES`·`scholarship_id`·대상 학기 정보(`target_term_id`, `target_semester_no`, 기준학기 확정 여부), 정규학기 공통 검사 `SCH-REGULAR-TERM`, 열람실 운영 상태(`operation`)와 운영일 관리 API, 채팅 대화 항목 원본 보관. 이전 v1.6: 장학 판정 응답에 `selection`, `apply_candidates`, 요약 제외 반영. 이전: 장학 전체 일괄 판정(`GET /api/me/scholarship-eligibility`). 이전: 대화 초기화(`DELETE /api/chat/{id}`), 대화 보관 정책. 이전: 장학 판정 3단 결과·신청 방법, 성적 응답(절사·재수강·학사경고), `APPLY_NOT_SUPPORTED`. 이전: 재휴학(`leave_kind`), 학사일정 기반 신청 기간, 승인 카드 경고 문구, 승인 주체 표기(지도교수·학과장 Mock)
 > **관련 설계:** `SPEC.md` (아키텍처) · `DB_SPEC.md` (DB)  
 > **서버:** Python FastAPI (로컬 실행), Pydantic 모델 기반 — `/docs`에서 OpenAPI 문서 자동 생성  
 > **범위:** 데모 로그인, 메뉴용 조회 API, 채팅 API, 승인 카드 API, Mock 승인·관리 API  
@@ -30,6 +30,7 @@
 | 날짜 | `YYYY-MM-DD` (KST 기준 업무 날짜) |
 | 시각 | ISO 8601 UTC (`2026-11-16T03:12:45Z`) |
 | 학기 ID | `"2026-2"` 형식 문자열 |
+| 목록 응답 | 배열을 바로 반환하지 않고 `{ "<복수형 키>": [...] }` 객체로 감싼다(4장 "목록 응답") |
 | 업무 기준일 | 서버의 `demo_date` (응답 메타의 `demo_date`로 확인 가능) |
 
 ### 2.2 에러 형식
@@ -69,6 +70,7 @@
     "academic_status": "ENROLLED", "scenario": "성적 우수 · 장학 신청 가능" }
 ] }
 ```
+`scenario`는 DB 컬럼이 아니라 시드 상수(`backend/db/seed_data.py`)에 둔 학생별 시연 설명이며 로그인 화면 표시 전용이다. 서비스·판정에는 쓰지 않는다.
 
 ### `POST /api/demo/login`
 ```json
@@ -101,6 +103,17 @@
 | GET | `/api/study-rooms` | `list_study_rooms` | `seats.list_rooms` |
 | GET | `/api/study-rooms/{room_id}/seats?window=&outlet=&available_only=` | `get_available_seats` | `seats.list_seats` |
 | GET | `/api/me/seat` | (`get_my_applications`에 포함) | `seats.get_active` |
+
+**목록 응답**
+목록은 2.1에 따라 객체로 감싼다. 키는 `/api/terms` → `terms`, `/api/me/courses` → `courses`, `/api/scholarships` → `scholarships`, `/api/study-rooms` → `rooms`다. 항목 필드는 `contracts.py`의 `TermSummary`·`CourseRef`·`ScholarshipSummary`·`RoomRef`와 같다. `/api/me/seat`은 `{ "active_seat": {...} | null }`이다(4.2 `active_seat`와 같은 필드).
+
+`GET /api/terms`는 `demo_date` 기준 현재 학기와 다음 학기(아직 시작하지 않은 가장 가까운 학기)를 함께 내려 준다. 화면은 이 값을 `academic-eligibility`의 `target_term_id` 등 학기 기본값으로 쓴다. 해당 학기가 없으면 `null`이다.
+```json
+{ "terms": [ { "term_id": "2026-1", "label": "2026학년도 1학기" },
+             { "term_id": "2026-2", "label": "2026학년도 2학기" },
+             { "term_id": "2027-1", "label": "2027학년도 1학기" } ],
+  "current_term_id": "2026-2", "next_term_id": "2027-1" }
+```
 
 ### 4.0 서비스 계약 (`backend/services/contracts.py`)
 
@@ -359,7 +372,7 @@ REST 계층은 예외를 2.2의 에러 형식으로, 툴 계층은 `function_cal
 
 | `messages[].type` | 의미 | 프론트 표시 |
 |---|---|---|
-| `text` | GPT 응답 문장 | 말풍선 |
+| `text` | GPT 응답 문장(`role: "assistant"`). 대화 복원(5.3)에서는 사용자 메시지도 `role: "user"`로 온다 | 말풍선 (`role`로 좌우 구분) |
 | `tool_activity` | 이번 턴에 실행된 읽기 툴 | “빈 좌석 조회 중…” 같은 작은 상태 줄 (선택) |
 | `approval_card` | 승인 대기 쓰기 작업 | 카드 + [네] [아니요] 버튼 |
 | `notice` | 서버 고정 안내 (오류, 루프 초과 등) | 회색 시스템 문구 |
@@ -375,7 +388,19 @@ REST 계층은 예외를 2.2의 에러 형식으로, 툴 계층은 `function_cal
 **승인 카드 필드는 서버가 `payload_json`으로 렌더링한다.** GPT 문장과 카드 내용이 다르면 카드가 기준이다.
 
 ### 5.3 `GET /api/chat/{conversation_id}`
-화면 새로고침·페이지 이동 후 채팅 패널 복원용. 사용자 메시지와 위 메시지 타입 목록을 시간순으로 반환한다. `approval_card`는 현재 상태(`CONFIRMED`, `EXPIRED` 등)로 갱신해서 돌려준다.
+화면 새로고침·페이지 이동 후 채팅 패널 복원용. 사용자 메시지와 위 메시지 타입 목록을 시간순으로 반환한다. `approval_card`는 현재 상태(`CONFIRMED`, `EXPIRED` 등)로 갱신해서 돌려준다. 사용자 메시지는 `{ "type": "text", "role": "user" }`이며 `tool_activity`는 복원하지 않는다.
+```json
+{ "conversation_id": "c_7f3a...",
+  "messages": [
+    { "type": "text", "role": "user", "text": "8층 도서관 창가 자리 신청해 줘" },
+    { "type": "text", "role": "assistant", "text": "확인 결과 8층 제1열람실 창가 자리는 193번이 비어 있습니다." },
+    { "type": "approval_card", "card": { "action_id": "a_19c2...", "action_type": "ASSIGN_SEAT", "title": "열람실 좌석 발급",
+        "question": "193번으로 신청할까요?", "fields": [ { "label": "좌석", "value": "193번 (창가)" } ],
+        "warning": null, "status": "CONFIRMED", "expires_at": "2026-11-16T03:17:45Z" } },
+    { "type": "text", "role": "assistant", "text": "8층 제1열람실 193번 좌석이 발급되었습니다." }
+  ],
+  "awaiting_approval": false }
+```
 
 ### 5.4 응답 방식
 MVP는 **비스트리밍**(턴이 끝나면 한 번에 응답)이다. 툴 호출이 여러 번이면 수 초가 걸릴 수 있으므로 프론트는 전송 후 “처리 중” 표시를 하고 입력창을 잠근다. 스트리밍(SSE)은 필요해지면 `POST /api/chat/stream`으로 추가한다.
@@ -422,13 +447,20 @@ MVP는 **비스트리밍**(턴이 끝나면 한 번에 응답)이다. 툴 호출
 초안 `CANCELLED` → GPT에 `USER_DECLINED` 전달 → 루프 재개. 응답 형식은 6.1과 같다.
 
 ### 6.3 `GET /api/actions/{action_id}`
-카드 상태 확인용 (만료 타이머 표시, 새로고침 복원).
+카드 상태 확인용 (만료 타이머 표시, 새로고침 복원). 세션 학생의 초안이 아니면 404다. `card`는 5.2 `approval_card.card`와 같은 형식이며, `result`는 `CONFIRMED`일 때 6.1의 `result`, `error_code`는 `FAILED`일 때만 값이 있다.
+```json
+{ "action_id": "a_19c2...", "status": "FAILED",
+  "card": { "action_id": "a_19c2...", "action_type": "ASSIGN_SEAT", "title": "열람실 좌석 발급", "question": "193번으로 신청할까요?",
+            "fields": [ { "label": "좌석", "value": "193번 (창가)" } ], "warning": null, "status": "FAILED",
+            "expires_at": "2026-11-16T03:17:45Z" },
+  "result": null, "error_code": "SEAT_TAKEN" }
+```
 
 ---
 
 ## 7. Mock 승인·관리 API
 
-실제 학교에서 지도교수·학과(부)장이 하는 휴·복학 승인을 데모에서 대신하는 API다(`SKU-FAQ-006`). 로컬 데모 전용이다. 학생 세션으로는 호출할 수 없고, 요청 헤더 `X-Admin-Token`이 `.env`의 `ADMIN_TOKEN`과 일치해야 한다.
+실제 학교에서 지도교수·학과(부)장이 하는 휴·복학 승인을 데모에서 대신하는 API다(`SKU-FAQ-006`). 로컬 데모 전용이다. 학생 세션으로는 호출할 수 없고, 요청 헤더 `X-Admin-Token`이 `.env`의 `ADMIN_TOKEN`과 일치해야 하며, 없거나 다르면 403 `FORBIDDEN`이다. 프론트 코드·빌드 설정에는 토큰을 넣지 않는다. Mock 승인 패널이 처음 열릴 때 토큰을 입력받아 브라우저 `sessionStorage`에 두고 요청마다 헤더로 보낸다(탭을 닫으면 다시 입력).
 
 | HTTP | Endpoint | 기능 |
 |---|---|---|
@@ -436,6 +468,7 @@ MVP는 **비스트리밍**(턴이 끝나면 한 번에 응답)이다. 툴 호출
 | POST | `/api/admin/applications/{application_id}/decide` | 승인·반려 `{ "decision": "APPROVED" \| "REJECTED" }` |
 | GET | `/api/admin/demo-date` | 현재 `demo_date` |
 | POST | `/api/admin/demo-date` | `{ "demo_date": "2027-03-02" }` 변경 후 `apply_term_transitions()` 실행(휴·복학 학적 반영 + 성적발표일 지난 학기 성적 확정), 반영 내역 반환 |
+| GET | `/api/admin/seat-hours-check` | 좌석 운영 검사 현재 설정 `{ "enabled": true }` |
 | POST | `/api/admin/seat-hours-check` | `{ "enabled": false }` 좌석 운영 검사(휴관일·06:00~23:00) 켜기/끄기 (시연 요일·시간대 대비) |
 | GET | `/api/admin/library-days?from=&to=` | 열람실 운영일 예외 목록 |
 | PUT | `/api/admin/library-days/{date}` | `{ "mode": "OPEN_24H", "note": "기말고사 24시간 개방" }` 날짜별 운영 예외 등록·변경 (`DELETE`로 기본값 복귀) |
@@ -445,6 +478,28 @@ MVP는 **비스트리밍**(턴이 끝나면 한 번에 응답)이다. 툴 호출
 // POST /api/admin/demo-date 응답
 { "demo_date": "2027-03-02",
   "transitions": [ { "student_id": 1, "application_id": 2, "from": "ENROLLED", "to": "ON_LEAVE" } ] }
+```
+
+```json
+// GET /api/admin/applications?status=PENDING 응답 (status 생략 시 전체)
+{ "applications": [
+  { "application_id": 7, "student_id": 1, "student_name": "김가상", "type": "LEAVE", "leave_kind": "GENERAL",
+    "target_term_id": "2027-1", "reason": null, "status": "PENDING", "applied_at": "2026-11-16T03:10:00Z",
+    "decided_at": null, "applied_to_status_at": null } ] }
+
+// POST /api/admin/applications/{application_id}/decide 응답 — 승인 직후 apply_term_transitions() 결과 포함(반려면 빈 배열)
+{ "application_id": 7, "status": "APPROVED", "decided_at": "2026-11-16T03:20:00Z", "transitions": [] }
+
+// GET·POST /api/admin/seat-hours-check 응답
+{ "enabled": false }
+
+// GET /api/admin/library-days?from=2026-12-01&to=2026-12-31 응답 — 예외로 등록된 날짜만
+{ "days": [ { "date": "2026-12-14", "mode": "OPEN_24H", "note": "2학기 기말고사 24시간 개방" } ] }
+
+// PUT /api/admin/library-days/{date} 응답은 등록된 항목 하나, DELETE는 204
+
+// POST /api/admin/reset 응답
+{ "demo_date": "2026-11-16", "seat_operation_check": true }
 ```
 
 ---
