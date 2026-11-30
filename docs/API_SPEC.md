@@ -1,6 +1,6 @@
 # 자연어 기반 학사 행정 AI 에이전트 — REST API 설계안
 
-> **버전:** API v1.11 (2026-11-30) — 프론트 연동 공백 정리: 목록 응답 형식(2.1·4장), `GET /api/terms`에 `current_term_id`·`next_term_id`, 로그인 목록 `scenario`의 출처(3장), 대화 복원의 사용자 메시지(`text` + `role: "user"`)와 응답 예시(5.3), 카드 상태 응답(6.3), 관리자 토큰 전달 방식·`GET /api/admin/seat-hours-check`·관리 API 응답 예시(7장). 이전 v1.10: 4.0에 내부 함수 `applications.apply_term_transitions(conn, demo_date)`와 `TermTransition` 추가, 관련 설계 참조를 `SPEC.md`·`DB_SPEC.md`로 정리. 이전 v1.9: 실행 함수의 트랜잭션 주체를 호출하는 쪽(승인 게이트)으로 명시(4.0, 6.1, DB_SPEC 6.1 정합성과 일치). 이전 v1.8: 서비스 계약 4.0절 추가(공통 인자 `conn`·`ServiceContext`, 판정 반환·실행 예외 구분, 쓰기 함수 5종의 실행·사전 검사 함수와 담당, `WriteResult`, 계층 경계), 8장에 `FORBIDDEN` 추가. 이전 v1.7: 교차 검증 반영: 장학 판정 `PENDING_GRADES`·`scholarship_id`·대상 학기 정보(`target_term_id`, `target_semester_no`, 기준학기 확정 여부), 정규학기 공통 검사 `SCH-REGULAR-TERM`, 열람실 운영 상태(`operation`)와 운영일 관리 API, 채팅 대화 항목 원본 보관. 이전 v1.6: 장학 판정 응답에 `selection`, `apply_candidates`, 요약 제외 반영. 이전: 장학 전체 일괄 판정(`GET /api/me/scholarship-eligibility`). 이전: 대화 초기화(`DELETE /api/chat/{id}`), 대화 보관 정책. 이전: 장학 판정 3단 결과·신청 방법, 성적 응답(절사·재수강·학사경고), `APPLY_NOT_SUPPORTED`. 이전: 재휴학(`leave_kind`), 학사일정 기반 신청 기간, 승인 카드 경고 문구, 승인 주체 표기(지도교수·학과장 Mock)
+> **버전:** API v1.11 (2026-11-30) — 프론트 연동 공백 정리: 목록 응답 형식(2.1·4장), `GET /api/terms`에 `current_term_id`·`next_term_id`, 로그인 목록 `scenario`의 출처(3장), 대화 복원의 사용자 메시지 타입 `user`와 응답 예시(5.2·5.3), 카드 상태 응답(6.3), 관리자 토큰 전달 방식·`GET /api/admin/seat-hours-check`·관리 API 응답 예시(7장). 이전 v1.10: 4.0에 내부 함수 `applications.apply_term_transitions(conn, demo_date)`와 `TermTransition` 추가, 관련 설계 참조를 `SPEC.md`·`DB_SPEC.md`로 정리. 이전 v1.9: 실행 함수의 트랜잭션 주체를 호출하는 쪽(승인 게이트)으로 명시(4.0, 6.1, DB_SPEC 6.1 정합성과 일치). 이전 v1.8: 서비스 계약 4.0절 추가(공통 인자 `conn`·`ServiceContext`, 판정 반환·실행 예외 구분, 쓰기 함수 5종의 실행·사전 검사 함수와 담당, `WriteResult`, 계층 경계), 8장에 `FORBIDDEN` 추가. 이전 v1.7: 교차 검증 반영: 장학 판정 `PENDING_GRADES`·`scholarship_id`·대상 학기 정보(`target_term_id`, `target_semester_no`, 기준학기 확정 여부), 정규학기 공통 검사 `SCH-REGULAR-TERM`, 열람실 운영 상태(`operation`)와 운영일 관리 API, 채팅 대화 항목 원본 보관. 이전 v1.6: 장학 판정 응답에 `selection`, `apply_candidates`, 요약 제외 반영. 이전: 장학 전체 일괄 판정(`GET /api/me/scholarship-eligibility`). 이전: 대화 초기화(`DELETE /api/chat/{id}`), 대화 보관 정책. 이전: 장학 판정 3단 결과·신청 방법, 성적 응답(절사·재수강·학사경고), `APPLY_NOT_SUPPORTED`. 이전: 재휴학(`leave_kind`), 학사일정 기반 신청 기간, 승인 카드 경고 문구, 승인 주체 표기(지도교수·학과장 Mock)
 > **관련 설계:** `SPEC.md` (아키텍처) · `DB_SPEC.md` (DB)  
 > **서버:** Python FastAPI (로컬 실행), Pydantic 모델 기반 — `/docs`에서 OpenAPI 문서 자동 생성  
 > **범위:** 데모 로그인, 메뉴용 조회 API, 채팅 API, 승인 카드 API, Mock 승인·관리 API  
@@ -372,7 +372,8 @@ REST 계층은 예외를 2.2의 에러 형식으로, 툴 계층은 `function_cal
 
 | `messages[].type` | 의미 | 프론트 표시 |
 |---|---|---|
-| `text` | GPT 응답 문장(`role: "assistant"`). 대화 복원(5.3)에서는 사용자 메시지도 `role: "user"`로 온다 | 말풍선 (`role`로 좌우 구분) |
+| `user` | 사용자 메시지(`role: "user"`). 대화 복원(5.3)에만 나온다 | 오른쪽 말풍선 |
+| `text` | GPT 응답 문장(`role: "assistant"`) | 말풍선 |
 | `tool_activity` | 이번 턴에 실행된 읽기 툴 | “빈 좌석 조회 중…” 같은 작은 상태 줄 (선택) |
 | `approval_card` | 승인 대기 쓰기 작업 | 카드 + [네] [아니요] 버튼 |
 | `notice` | 서버 고정 안내 (오류, 루프 초과 등) | 회색 시스템 문구 |
@@ -388,11 +389,12 @@ REST 계층은 예외를 2.2의 에러 형식으로, 툴 계층은 `function_cal
 **승인 카드 필드는 서버가 `payload_json`으로 렌더링한다.** GPT 문장과 카드 내용이 다르면 카드가 기준이다.
 
 ### 5.3 `GET /api/chat/{conversation_id}`
-화면 새로고침·페이지 이동 후 채팅 패널 복원용. 사용자 메시지와 위 메시지 타입 목록을 시간순으로 반환한다. `approval_card`는 현재 상태(`CONFIRMED`, `EXPIRED` 등)로 갱신해서 돌려준다. 사용자 메시지는 `{ "type": "text", "role": "user" }`이며 `tool_activity`는 복원하지 않는다.
+화면 새로고침·페이지 이동 후 채팅 패널 복원용. 사용자 메시지와 위 메시지 타입 목록을 시간순으로 반환한다. `approval_card`는 현재 상태(`CONFIRMED`, `EXPIRED` 등)로 갱신해서 돌려준다. 사용자 메시지는 `{ "type": "user", "role": "user" }`이며, `tool_activity`도 실행된 순서대로 함께 복원된다.
 ```json
 { "conversation_id": "c_7f3a...",
   "messages": [
-    { "type": "text", "role": "user", "text": "8층 도서관 창가 자리 신청해 줘" },
+    { "type": "user", "role": "user", "text": "8층 도서관 창가 자리 신청해 줘" },
+    { "type": "tool_activity", "tool": "get_available_seats", "label": "빈 좌석 조회" },
     { "type": "text", "role": "assistant", "text": "확인 결과 8층 제1열람실 창가 자리는 193번이 비어 있습니다." },
     { "type": "approval_card", "card": { "action_id": "a_19c2...", "action_type": "ASSIGN_SEAT", "title": "열람실 좌석 발급",
         "question": "193번으로 신청할까요?", "fields": [ { "label": "좌석", "value": "193번 (창가)" } ],
