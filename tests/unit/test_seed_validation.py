@@ -1,5 +1,6 @@
 """US3: seed refuses mismatched rule_ids and on-leave students without applied leave records."""
 import sqlite3
+from contextlib import closing
 
 import pytest
 
@@ -18,7 +19,7 @@ def bad_rules(tmp_path):
 
 
 def total_rows(db_path):
-    with sqlite3.connect(db_path) as conn:
+    with closing(sqlite3.connect(db_path)) as conn:
         return sum(conn.execute(f"SELECT COUNT(*) FROM {t}").fetchone()[0] for t in TABLE_NAMES)
 
 
@@ -58,7 +59,7 @@ def test_on_leave_student_without_applied_leave_is_rejected(db_path, monkeypatch
 
 def test_verify_leave_records_on_good_seed(db_path):
     seed.build_database(db_path)
-    with sqlite3.connect(db_path) as conn:
+    with closing(sqlite3.connect(db_path)) as conn:
         seed.verify_leave_records(conn)
         counts = dict(conn.execute(
             "SELECT student_id, COUNT(*) FROM academic_applications WHERE application_type='LEAVE' "
