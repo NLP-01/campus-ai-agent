@@ -4,6 +4,9 @@ from __future__ import annotations
 import asyncio
 import copy
 import json
+import logging
+from datetime import datetime
+from pathlib import Path
 from dataclasses import replace
 
 from .llm_client import LLMRequest, LLMResult, LLMError
@@ -13,7 +16,7 @@ from .conversation import (
     ValidationFailure, check_owner, nonempty, json_copy,
     Held, PendingApproval, TrustedDecision, Rejected, PrepareCorrelation, ResumeReceipt,
     CleanupFailure, ClearResult, ResetResult,
-    TERMINAL,
+    SAFE_CODES, TERMINAL,
 )
 from .conversations import ConversationStore
 from .ports import ModelPort, ToolAccess, ContextProvider, ApprovalPort
@@ -61,9 +64,24 @@ def _arguments(raw):
 
 class AgentEngine:
     def __init__(self, model: ModelPort, tools: ToolAccess, context: ContextProvider,
-                 approval: ApprovalPort | None = None, *, store=None):
+                 approval: ApprovalPort | None = None, *, store=None, log_dir=None):
         self.model, self.tools, self.context, self.approval = model, tools, context, approval
         self.store = store if store is not None else ConversationStore()
+
+        self.log_dir = Path(log_dir) if log_dir is not None else Path(__file__).resolve().parents[2] / "logs"
+
+    def _audit(self, record, event, **fields):
+        now = datetime.now().astimezone()
+        entry = {"timestamp": now.isoformat(), "conversation_id": record.conversation_id,
+                 "event": event, **fields}
+        if record.active_turn:
+            entry["turn_id"] = record.active_turn.turn_id
+        try:
+            self.log_dir.mkdir(parents=True, exist_ok=True)
+            with (self.log_dir / f"agent-{now:%Y%m%d}.jsonl").open("a", encoding="utf-8") as stream:
+                stream.write(json.dumps(entry, ensure_ascii=False) + "\n")
+        except OSError:
+            logging.getLogger(__name__).warning("Could not append agent audit event")
 
     async def _await(self, lease, operation):
         value = await operation
@@ -89,6 +107,8 @@ class AgentEngine:
 
     def _stop(self, lease, start, *, failure=None, notice="error", text=None):
         record = self.store.current(lease)
+        self._audit(record, "error", origin=failure.origin if failure else "engine",
+                    code=failure.code if failure else ("TOOL_LOOP_LIMIT" if notice == "limit" else None))
         turn = record.active_turn
         if turn and turn.batch and not turn.pending:
             for slot in turn.batch.slots:
@@ -100,6 +120,10 @@ class AgentEngine:
         self._emit(lease, PublicMessage("notice", NOTICES[notice] if text is None else text))
         return self._finish(lease, start, "stopped", failure=failure)
 
+    def _audit_result(self, record, slot):
+        self._audit(record, "tool_result", ordinal=slot.ordinal, execution=slot.execution_state,
+                    code=slot.result.code if slot.result.code in SAFE_CODES else None)
+
     def _flush(self, lease):
         record = self.store.current(lease)
         turn, batch = record.active_turn, record.active_turn.batch
@@ -108,6 +132,9 @@ class AgentEngine:
         if any(s.phase != "RESOLVED" or s.result is None for s in batch.slots):
             raise BoundaryError("INVALID_PARAMETER")
         for slot in batch.slots:
+            # Successful read dispatches are already logged before a possible approval hold.
+            if not (slot.descriptor and not slot.descriptor.requires_approval and slot.execution_state == "FINISHED"):
+                self._audit_result(record, slot)
             record.raw_items.append({"type": "function_call_output", "call_id": slot.call_id,
                 "name": slot.name, "namespace": slot.namespace,
                 "output": json.dumps(slot.result.payload, ensure_ascii=False, allow_nan=False)})
@@ -177,6 +204,7 @@ class AgentEngine:
             slot = CallSlot(index, item["call_id"], item.get("namespace"), item.get("name"),
                             item.get("arguments"), ordinal, descriptor)
             batch.slots.append(slot)
+            self._audit(record, "tool_call", ordinal=ordinal, tool=descriptor.name if descriptor else None)
             if descriptor and descriptor.requires_approval and first_write is None:
                 first_write = slot.call_id
             code = None
@@ -216,7 +244,15 @@ class AgentEngine:
             choice = "none" if question_only or turn.reserved_calls >= 8 else "auto"
             request = LLMRequest(context.instructions(), copy.deepcopy(record.raw_items),
                                  turn.catalog_snapshot.schemas, choice)
-            response = await self._await(lease, self.model.complete(request))
+            try:
+                response = await self._await(lease, self.model.complete(request))
+            except LLMError as exc:
+                self.store.current(lease)
+                if (not exc.retryable or exc.stream_started
+                        or exc.code not in {"LLM_TIMEOUT", "LLM_UNAVAILABLE"}):
+                    raise
+                self._audit(record, "model_retry", code=exc.code)
+                response = await self._await(lease, self.model.complete(request))
             if not isinstance(response, LLMResult):
                 raise BoundaryError("INVALID_PARAMETER")
             batch = await self._batch(lease, response.output_items)
@@ -251,6 +287,7 @@ class AgentEngine:
                 if not isinstance(value, ToolResult):
                     raise BoundaryError("INVALID_PARAMETER")
                 slot.result, slot.phase, slot.execution_state = copy.deepcopy(value), "RESOLVED", "FINISHED"
+                self._audit_result(record, slot)
                 if slot.descriptor.activity_label:
                     self._emit(lease, PublicMessage("tool_activity", tool=slot.name, label=slot.descriptor.activity_label))
                 if value.code == "AMBIGUOUS_ENTITY":
@@ -323,6 +360,7 @@ class AgentEngine:
                                       held.action_id, held.card, turn.reserved_calls)
             turn.pending, turn.phase, slot.phase = pending, "WAITING_APPROVAL", "HELD"
             record.inflight_prepares.discard(ref)
+            self._audit(record, "approval", ordinal=slot.ordinal, status="PREPARED")
             return pending
         except BaseException:
             if self.store.is_current(lease) and ref in record.inflight_prepares:
@@ -342,6 +380,7 @@ class AgentEngine:
         if key in record.receipts:
             raise BoundaryError("INVALID_PARAMETER")
         slot.result, slot.phase, slot.execution_state = copy.deepcopy(decision.tool_result), "RESOLVED", "FINISHED"
+        self._audit(record, "approval", ordinal=slot.ordinal, status=decision.status)
         record.receipts[key] = ResumeReceipt(key, result=TurnResult(record.conversation_id, "stopped", action=decision.action))
         turn.pending, turn.phase = None, "RUNNING"
         self._flush(lease)

@@ -89,10 +89,12 @@ def test_ninth_call_is_closed_without_execution(agent_parts):
 
 
 @pytest.mark.parametrize("code", ["LLM_USAGE_LIMIT", "LLM_NOT_ELIGIBLE", "LLM_UNAVAILABLE", "LLM_STREAM_FAILED", "LLM_INCOMPLETE", "LLM_INTERRUPTED", "LLM_TIMEOUT"])
-def test_model_errors_never_retry_or_publish_partial_output(code, agent_parts):
+def test_model_errors_observe_retry_limit_and_discard_partial_output(code, agent_parts):
     from backend.agent.llm_client import LLMError
     owner, model, tools, _, context = agent_parts
     model.replies.extend([result(message()), LLMError(code, retryable=code == "LLM_UNAVAILABLE")])
+    if code == "LLM_UNAVAILABLE":
+        model.replies.append(LLMError(code, retryable=True))
     async def run():
         engine = AgentEngine(model, tools, context)
         prior = await engine.submit(owner, "이전 요청")
@@ -100,7 +102,7 @@ def test_model_errors_never_retry_or_publish_partial_output(code, agent_parts):
         assert failed.kind == "stopped" and failed.failure.code == code
         snapshot, _ = await engine.store.snapshot(owner, prior.conversation_id)
         assert any(i.get("type") == "message" for i in snapshot.raw_items)
-        assert not tools.reads and len(model.requests) == 2
+        assert not tools.reads and len(model.requests) == (3 if code == "LLM_UNAVAILABLE" else 2)
     asyncio.run(run())
 
 
@@ -118,3 +120,19 @@ def test_unknown_read_execution_is_not_reported_as_unexecuted(agent_parts):
         assert "FAKE-PRIVATE" not in repr(failed)
         assert len(tools.reads) == 1 and len(model.requests) == 1
     asyncio.run(run())
+
+
+def test_retry_reuses_request_and_logs_only_metadata(agent_parts, tmp_path):
+    from backend.agent.llm_client import LLMError
+    owner, model, tools, _, context = agent_parts
+    model.replies.extend([result(call("a")), LLMError("LLM_TIMEOUT", retryable=True), result(message())])
+    engine = AgentEngine(model, tools, context, log_dir=tmp_path)
+    answer = asyncio.run(engine.submit(owner, "private fixture input"))
+    assert answer.kind == "completed" and len(tools.reads) == 1
+    assert model.requests[1] == model.requests[2]
+    log, = tmp_path.glob("agent-????????.jsonl")
+    content = log.read_text(encoding="utf-8")
+    assert "private fixture input" not in content
+    entries = [json.loads(line) for line in content.splitlines()]
+    assert [row["event"] for row in entries] == ["tool_call", "tool_result", "model_retry"]
+    assert all(row["conversation_id"] == answer.conversation_id for row in entries)
