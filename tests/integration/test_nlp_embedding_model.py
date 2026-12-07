@@ -36,6 +36,12 @@ SEARCH_CASES = [
     ("성적 소수 셋째 자리 절사", {"SKU-GRADE-008"}),
     ("열람실 휴관일", {"SKU-LIB-018"}),
     ("지각 출결", {"SKU-FAQ-019"}),
+    ("형제장학금 신청 자격", {"SKU-SCHOLAR-T01"}),
+    ("글로벌인재장학금 성적 및 토익 기준", {"SKU-SCHOLAR-010", "SKU-SCHOLAR-T01"}),
+    ("외국인학생장학금 지급 대상", {"SKU-SCHOLAR-010", "SKU-SCHOLAR-T01"}),
+    ("국가고시장학금 지급 조건", {"SKU-SCHOLAR-T01"}),
+    ("생활지원장학금", {"SKU-SCHOLAR-T01"}),
+    ("교환학생 성적 미산출 시 장학금 기준", {"SKU-SCHOLAR-010"}),
 ]
 
 
@@ -79,6 +85,23 @@ def test_actual_model_search_and_bm25_comparison(corpus, encoder):
         model_revision=DEFAULT_MODEL_REVISION,
         encoder=encoder,
     )
+    assert max(item.token_count for item in embedding_index._embedding_chunks) <= encoder.max_seq_length
+    for policy_id in ("SKU-SCHOLAR-010", "SKU-SCHOLAR-T01"):
+        subchunks = [item for item in embedding_index._embedding_chunks if item.policy_id == policy_id]
+        source = next(chunk for chunk in corpus if chunk.policy_id == policy_id)
+        assert subchunks[0].char_start == 0
+        assert subchunks[-1].char_end == len(source.text)
+        assert all(left.char_end >= right.char_start for left, right in zip(subchunks, subchunks[1:]))
+        assert all(item.token_count <= encoder.max_seq_length for item in subchunks)
+        for item in subchunks:
+            print(
+                f"subchunk policy_id={policy_id} ordinal={item.ordinal} "
+                f"tokens={item.token_count} offset=[{item.char_start},{item.char_end}) "
+                f"text={item.text!r}"
+            )
+        if policy_id == "SKU-SCHOLAR-010":
+            assert any(item.text.startswith("14. 특별장학금") for item in subchunks)
+            assert not any(item.text.rstrip() == "14." for item in subchunks)
     bm25_index = BM25Index(corpus, KiwiTokenizer())
 
     for query, expected_ids in SEARCH_CASES:

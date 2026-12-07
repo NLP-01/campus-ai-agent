@@ -2,13 +2,35 @@ import numpy as np
 import pytest
 
 from backend.nlp.corpus import PolicyChunk
-from backend.nlp.embedding import EmbeddingIndex
+from backend.nlp.embedding import EmbeddingIndex, _semantic_spans
+
+
+class FakeTokenizer:
+    model_max_length = 512
+    padding_side = "right"
+    truncation_side = "right"
+    is_fast = True
+    special_tokens_map = {"cls_token": "[CLS]", "sep_token": "[SEP]"}
+    name_or_path = "fake-tokenizer"
+
+    def __call__(self, text, *, add_special_tokens, truncation, return_offsets_mapping, verbose):
+        assert add_special_tokens is True
+        assert truncation is False
+        assert return_offsets_mapping is True
+        return {
+            "input_ids": [0] + list(range(len(text))) + [1],
+            "offset_mapping": [(0, 0)] + [(index, index + 1) for index in range(len(text))] + [(0, 0)],
+        }
 
 
 class FakeEncoder:
     model_name = "fake/encoder"
     model_revision = "fake-revision"
     dimension = 2
+    tokenizer = FakeTokenizer()
+    max_seq_length = 512
+    pooling_config = {"mode": "mean"}
+    tokenizer_config = {"name": "fake-tokenizer"}
 
     def __init__(self, document_vectors, query_vectors=None):
         self.document_vectors = np.asarray(document_vectors, dtype=np.float32)
@@ -113,6 +135,76 @@ def test_document_vector_with_large_finite_norm_is_normalized():
     encoder = FakeEncoder([[value, value]])
     index = EmbeddingIndex([chunk("P-1", "제1조", "문서")], **index_kwargs(encoder))
     assert np.linalg.norm(index._vectors[0]) == pytest.approx(1.0)
+
+
+@pytest.mark.parametrize(
+    ("body_length", "expected_token_count", "expected_subchunks"),
+    [(497, 512, 1), (498, None, 2)],
+)
+def test_embedding_input_token_boundary_is_checked(body_length, expected_token_count, expected_subchunks):
+    encoder = FakeEncoder([[1.0, 0.0]] * expected_subchunks)
+    index = EmbeddingIndex(
+        [chunk("P-1", "제1조", "가" * body_length)],
+        **index_kwargs(encoder),
+    )
+
+    assert len(index._embedding_chunks) == expected_subchunks
+    assert all(item.token_count <= 512 for item in index._embedding_chunks)
+    if expected_token_count is not None:
+        assert index._embedding_chunks[0].token_count == expected_token_count
+
+
+def test_long_document_preserves_all_source_characters_and_mapping():
+    text = "① " + "가" * 300 + "\n② " + "나" * 300
+    encoder = FakeEncoder([[1.0, 0.0], [0.0, 1.0]])
+    index = EmbeddingIndex([chunk("P-1", "제10조", text)], **index_kwargs(encoder))
+
+    pieces = index._embedding_chunks
+    assert index.size == 1
+    assert [piece.ordinal for piece in pieces] == [0, 1]
+    assert [piece.source_index for piece in pieces] == [0, 0]
+    assert all(piece.token_count <= 512 for piece in pieces)
+    assert pieces[0].char_start == 0
+    assert pieces[-1].char_end == len(text)
+    assert all(left.char_end >= right.char_start for left, right in zip(pieces, pieces[1:]))
+    assert all("passage: " not in piece.text for piece in pieces)
+
+
+def test_numbered_item_marker_stays_with_item_body_and_decimal_is_not_boundary():
+    text = (
+        "① 다음 기준을 적용한다.\n"
+        "1. 첫 번째 항목은 3.5 이상이어야 한다.\n"
+        "14. 특별장학금 : 직전학기 취득학점이 9학점 이상인 학생.\n"
+        "② 다음 항은 별도 기준을 따른다."
+    )
+
+    spans = _semantic_spans(text)
+    pieces = [text[start:end] for start, end in spans]
+
+    assert any(piece.startswith("1. ") and "3.5 이상" in piece for piece in pieces)
+    assert any(
+        piece.startswith("14. ")
+        and "특별장학금 : 직전학기 취득학점이 9학점 이상인 학생." in piece
+        for piece in pieces
+    )
+    assert not any(piece.rstrip() in {"1.", "14."} for piece in pieces)
+    assert "".join(pieces) == text
+
+
+def test_negative_subchunk_scores_use_negative_infinity_aggregation():
+    long_text = "가" * 600
+    encoder = FakeEncoder([[-1.0, 0.0], [-0.8, 0.6], [-0.2, 0.98]], {"질의": [1.0, 0.0]})
+    index = EmbeddingIndex(
+        [chunk("LONG", "제1조", long_text), chunk("SHORT", "제2조", "짧은 문서")],
+        **index_kwargs(encoder),
+    )
+
+    results = index.search("질의", top_k=2)
+
+    assert [result.chunk.policy_id for result in results] == ["SHORT", "LONG"]
+    assert results[0].score == pytest.approx(-0.2, abs=1e-2)
+    assert results[1].score == pytest.approx(-0.8, abs=1e-2)
+    assert len({result.chunk.policy_id for result in results}) == 2
 
 
 def test_invalid_query_vectors_are_rejected():

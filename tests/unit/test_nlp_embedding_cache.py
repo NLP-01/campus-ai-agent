@@ -7,15 +7,23 @@ import pytest
 import backend.nlp.embedding as embedding_module
 from backend.nlp.corpus import PolicyChunk
 from backend.nlp.embedding import EmbeddingIndex
+from tests.unit.test_nlp_embedding import FakeTokenizer
 
 
 class CountingEncoder:
     model_name = "fake/cache-encoder"
     model_revision = "revision-a"
     dimension = 2
+    tokenizer = FakeTokenizer()
+    max_seq_length = 512
+    pooling_config = {"mode": "mean"}
+    tokenizer_config = {"name": "fake-tokenizer"}
 
-    def __init__(self):
+    def __init__(self, *, pooling="mean", tokenizer_name="fake-tokenizer", max_seq_length=512):
         self.document_calls = 0
+        self.pooling_config = {"mode": pooling}
+        self.tokenizer_config = {"name": tokenizer_name}
+        self.max_seq_length = max_seq_length
 
     def encode_documents(self, texts):
         self.document_calls += 1
@@ -78,17 +86,36 @@ def test_cache_is_invalidated_when_model_revision_changes(tmp_path):
     assert second_encoder.document_calls == 1
 
 
+@pytest.mark.parametrize(
+    "kwargs",
+    [
+        {"pooling": "max"},
+        {"tokenizer_name": "changed-tokenizer"},
+        {"max_seq_length": 256},
+    ],
+)
+def test_cache_is_invalidated_when_split_or_tokenizer_settings_change(tmp_path, kwargs):
+    make_index([chunk("P-1")], tmp_path, CountingEncoder())
+    changed_encoder = CountingEncoder(**kwargs)
+
+    make_index([chunk("P-1")], tmp_path, changed_encoder)
+
+    assert changed_encoder.document_calls == 1
+
+
 def test_invalid_cache_vectors_are_rebuilt(tmp_path):
     encoder = CountingEncoder()
     make_index([chunk("P-1")], tmp_path, encoder)
     cache_path = tmp_path / "policy_embeddings.npz"
     with np.load(cache_path, allow_pickle=False) as archive:
         manifest = str(np.asarray(archive["manifest_json"]).item())
-        policy_ids = archive["policy_ids"]
+        source_indices = archive["source_indices"]
+        subchunk_ordinals = archive["subchunk_ordinals"]
     np.savez_compressed(
         cache_path,
         vectors=np.asarray([[np.nan, 0.0]], dtype=np.float32),
-        policy_ids=policy_ids,
+        source_indices=source_indices,
+        subchunk_ordinals=subchunk_ordinals,
         manifest_json=np.asarray(manifest),
     )
 
@@ -108,9 +135,40 @@ def test_wrong_cached_row_count_is_rebuilt(tmp_path):
     cache_path = tmp_path / "policy_embeddings.npz"
     with np.load(cache_path, allow_pickle=False) as archive:
         manifest = archive["manifest_json"]
-        policy_ids = archive["policy_ids"]
+        source_indices = archive["source_indices"]
+        subchunk_ordinals = archive["subchunk_ordinals"]
         vectors = np.concatenate([archive["vectors"], archive["vectors"][:1]])
-    np.savez_compressed(cache_path, vectors=vectors, policy_ids=policy_ids, manifest_json=manifest)
+    np.savez_compressed(
+        cache_path,
+        vectors=vectors,
+        source_indices=source_indices,
+        subchunk_ordinals=subchunk_ordinals,
+        manifest_json=manifest,
+    )
+
+    rebuilt_encoder = CountingEncoder()
+    make_index(chunks, tmp_path, rebuilt_encoder)
+
+    assert rebuilt_encoder.document_calls == 1
+
+
+def test_corrupt_cached_mapping_is_rebuilt(tmp_path):
+    chunks = [chunk("P-1"), chunk("P-2")]
+    make_index(chunks, tmp_path, CountingEncoder())
+    cache_path = tmp_path / "policy_embeddings.npz"
+    with np.load(cache_path, allow_pickle=False) as archive:
+        vectors = archive["vectors"]
+        source_indices = archive["source_indices"].copy()
+        subchunk_ordinals = archive["subchunk_ordinals"]
+        manifest = archive["manifest_json"]
+    source_indices[0] = 1
+    np.savez_compressed(
+        cache_path,
+        vectors=vectors,
+        source_indices=source_indices,
+        subchunk_ordinals=subchunk_ordinals,
+        manifest_json=manifest,
+    )
 
     rebuilt_encoder = CountingEncoder()
     make_index(chunks, tmp_path, rebuilt_encoder)
@@ -124,11 +182,13 @@ def test_non_object_manifest_is_rebuilt(tmp_path):
     cache_path = tmp_path / "policy_embeddings.npz"
     with np.load(cache_path, allow_pickle=False) as archive:
         vectors = archive["vectors"]
-        policy_ids = archive["policy_ids"]
+        source_indices = archive["source_indices"]
+        subchunk_ordinals = archive["subchunk_ordinals"]
     np.savez_compressed(
         cache_path,
         vectors=vectors,
-        policy_ids=policy_ids,
+        source_indices=source_indices,
+        subchunk_ordinals=subchunk_ordinals,
         manifest_json=np.asarray("[1, 2, 3]"),
     )
 
@@ -178,3 +238,15 @@ def test_cache_manifest_records_normalization_and_encoder_identity(tmp_path):
     assert manifest["normalization"] == "l2"
     assert manifest["encoder_model_name"] == encoder.model_name
     assert manifest["encoder_model_revision"] == encoder.model_revision
+    assert manifest["schema_version"] == 3
+    assert manifest["split_strategy"] == "semantic_units_then_token_windows"
+    assert manifest["split_strategy_version"] == 2
+    assert manifest["window_overlap_tokens"] == 32
+    assert manifest["embedding_count"] == 1
+    with np.load(tmp_path / "policy_embeddings.npz", allow_pickle=False) as archive:
+        assert set(archive.files) == {
+            "vectors",
+            "source_indices",
+            "subchunk_ordinals",
+            "manifest_json",
+        }
