@@ -200,9 +200,10 @@ def first_failure(eligibility: AcademicEligibility) -> ErrorBody | None:
 def check_cancel(conn: Connection, ctx: ServiceContext, kind: CancelKind, application_id: int) -> ErrorBody | None:
     """Pre-check for `applications.cancel`. None = the student's own application in PENDING.
     Not own (or missing) → NOT_FOUND, not PENDING → NOT_CANCELLABLE (DB_SPEC 5.3, API_SPEC 8장).
-    kind=SCHOLARSHIP belongs to S-03 and is not implemented here yet."""
+    kind=SCHOLARSHIP is judged in `backend.rules.scholarship` (S-03)."""
     if kind == "SCHOLARSHIP":
-        raise NotImplementedError("check_cancel(kind='SCHOLARSHIP') is implemented by S-03")
+        from backend.rules.scholarship import check_cancel_scholarship
+        return check_cancel_scholarship(conn, ctx, application_id)
     if kind != "ACADEMIC":
         return {"code": ErrorCode.INVALID_PARAMETER, "message": "kind는 SCHOLARSHIP 또는 ACADEMIC이어야 합니다.",
                 "details": {"kind": kind}}
