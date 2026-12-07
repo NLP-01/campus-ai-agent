@@ -99,6 +99,22 @@ def test_invalid_document_vectors_are_rejected(vectors):
         EmbeddingIndex([chunk("P-1", "제1조", "문서")], **index_kwargs(encoder))
 
 
+def test_document_vector_row_count_must_match_corpus():
+    encoder = FakeEncoder([[1.0, 0.0]])
+    with pytest.raises(ValueError, match="expected 2"):
+        EmbeddingIndex(
+            [chunk("P-1", "제1조", "문서"), chunk("P-2", "제2조", "문서")],
+            **index_kwargs(encoder),
+        )
+
+
+def test_document_vector_with_large_finite_norm_is_normalized():
+    value = float(np.finfo(np.float32).max)
+    encoder = FakeEncoder([[value, value]])
+    index = EmbeddingIndex([chunk("P-1", "제1조", "문서")], **index_kwargs(encoder))
+    assert np.linalg.norm(index._vectors[0]) == pytest.approx(1.0)
+
+
 def test_invalid_query_vectors_are_rejected():
     encoder = FakeEncoder([[1.0, 0.0]], {"질의": [0.0, 0.0]})
     index = EmbeddingIndex([chunk("P-1", "제1조", "문서")], **index_kwargs(encoder))

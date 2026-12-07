@@ -3,7 +3,10 @@ from __future__ import annotations
 
 import hashlib
 import json
+import logging
 import os
+import tempfile
+import zipfile
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Protocol, Sequence
@@ -17,8 +20,9 @@ DEFAULT_MODEL_NAME = "intfloat/multilingual-e5-small"
 DEFAULT_MODEL_REVISION = "614241f622f53c4eeff9890bdc4f31cfecc418b3"
 DEFAULT_DOCUMENT_PREFIX = "passage: "
 DEFAULT_QUERY_PREFIX = "query: "
-_CACHE_SCHEMA_VERSION = 1
+_CACHE_SCHEMA_VERSION = 2
 _CACHE_FILENAME = "policy_embeddings.npz"
+logger = logging.getLogger(__name__)
 
 
 class TextEncoder(Protocol):
@@ -60,6 +64,36 @@ class SentenceTransformerEncoder:
         if dimension is None:
             raise ValueError("embedding model did not report a dimension")
         self.dimension = int(dimension)
+        self.pooling_config = self._read_pooling_config()
+        self.tokenizer_config = self._read_tokenizer_config()
+        self.max_seq_length = int(self._model.max_seq_length)
+
+    def _read_pooling_config(self) -> dict[str, Any]:
+        pooling_modules = [
+            module
+            for _, module in self._model.named_modules()
+            if module.__class__.__name__ == "Pooling"
+        ]
+        if not pooling_modules:
+            return {"modules": []}
+        pooling = pooling_modules[0]
+        settings = {
+            key: value
+            for key, value in vars(pooling).items()
+            if key.startswith("pooling_mode") or key == "include_prompt"
+        }
+        return {"class": pooling.__class__.__name__, "settings": settings}
+
+    def _read_tokenizer_config(self) -> dict[str, Any]:
+        tokenizer = self.tokenizer
+        return {
+            "name_or_path": str(getattr(tokenizer, "name_or_path", "")),
+            "model_max_length": int(tokenizer.model_max_length),
+            "padding_side": str(tokenizer.padding_side),
+            "truncation_side": str(tokenizer.truncation_side),
+            "is_fast": bool(getattr(tokenizer, "is_fast", False)),
+            "special_tokens_map": dict(tokenizer.special_tokens_map),
+        }
 
     @property
     def tokenizer(self) -> Any:
@@ -103,23 +137,60 @@ def build_document_text(chunk: PolicyChunk) -> str:
     return f"{chunk.section} {chunk.text}"
 
 
-def _validate_vector_matrix(vectors: np.ndarray, *, dimension: int, label: str) -> None:
+def _validate_vector_matrix(
+    vectors: np.ndarray,
+    *,
+    dimension: int,
+    label: str,
+    expected_rows: int | None = None,
+) -> None:
     if vectors.ndim != 2 or vectors.shape[1] != dimension:
         raise ValueError(f"invalid embedding vector: {label} has shape {vectors.shape}")
+    if expected_rows is not None and vectors.shape[0] != expected_rows:
+        raise ValueError(
+            f"invalid embedding vector: {label} has {vectors.shape[0]} rows; "
+            f"expected {expected_rows}"
+        )
     if not np.issubdtype(vectors.dtype, np.floating):
         raise ValueError(f"invalid embedding vector: {label} must have a floating dtype")
     if not np.isfinite(vectors).all():
         raise ValueError(f"invalid embedding vector: {label} contains NaN or Infinity")
-    if vectors.shape[0] and np.any(np.linalg.norm(vectors, axis=1) == 0.0):
+    norms = np.linalg.norm(vectors.astype(np.float64), axis=1)
+    if vectors.shape[0] and (not np.isfinite(norms).all() or np.any(norms == 0.0)):
         raise ValueError(f"invalid embedding vector: {label} contains a zero vector")
 
 
-def _normalize_vectors(vectors: np.ndarray, *, dimension: int, label: str) -> np.ndarray:
+def _validate_normalized_vectors(vectors: np.ndarray, *, label: str) -> None:
+    norms = np.linalg.norm(vectors.astype(np.float64), axis=1)
+    if vectors.shape[0] and (
+        not np.isfinite(norms).all()
+        or np.any(norms == 0.0)
+        or not np.allclose(norms, 1.0, atol=1e-5)
+    ):
+        raise ValueError(f"invalid embedding vector: {label} is not L2 normalized")
+
+
+def _normalize_vectors(
+    vectors: np.ndarray,
+    *,
+    dimension: int,
+    label: str,
+    expected_rows: int | None = None,
+) -> np.ndarray:
     values = np.asarray(vectors, dtype=np.float32)
-    _validate_vector_matrix(values, dimension=dimension, label=label)
+    _validate_vector_matrix(
+        values,
+        dimension=dimension,
+        label=label,
+        expected_rows=expected_rows,
+    )
     if values.shape[0] == 0:
         return values.reshape(0, dimension)
-    return values / np.linalg.norm(values, axis=1, keepdims=True)
+    norms = np.linalg.norm(values.astype(np.float64), axis=1, keepdims=True)
+    normalized = (values.astype(np.float64) / norms).astype(np.float32)
+    _validate_vector_matrix(normalized, dimension=dimension, label=f"normalized {label}")
+    _validate_normalized_vectors(normalized, label=f"normalized {label}")
+    return normalized
 
 
 def _normalize_query(vector: np.ndarray, *, dimension: int) -> np.ndarray:
@@ -166,6 +237,7 @@ class EmbeddingIndex:
         self._model_name = model_name
         self._model_revision = model_revision
         self._cache_dir = None if cache_dir is None else Path(cache_dir)
+        self._cache_rebuild_reason: str | None = None
         self._encoder = encoder or SentenceTransformerEncoder(
             model_name,
             model_revision,
@@ -221,6 +293,9 @@ class EmbeddingIndex:
             "normalization": "l2",
             "document_prefix": DEFAULT_DOCUMENT_PREFIX,
             "query_prefix": DEFAULT_QUERY_PREFIX,
+            "pooling": getattr(self._encoder, "pooling_config", {"mode": "unknown"}),
+            "tokenizer": getattr(self._encoder, "tokenizer_config", {"mode": "unknown"}),
+            "max_seq_length": getattr(self._encoder, "max_seq_length", None),
             "corpus_sha256": corpus_digest(self._chunks),
             "policy_ids": [chunk.policy_id for chunk in self._chunks],
             "embedding_count": len(self._chunks),
@@ -236,8 +311,16 @@ class EmbeddingIndex:
         if cache_path is not None and cache_path.exists():
             try:
                 return self._load_cache(cache_path)
-            except (OSError, KeyError, TypeError, ValueError, json.JSONDecodeError):
-                pass
+            except (
+                OSError,
+                KeyError,
+                TypeError,
+                ValueError,
+                json.JSONDecodeError,
+                zipfile.BadZipFile,
+            ) as error:
+                self._cache_rebuild_reason = f"{type(error).__name__}: {error}"
+                logger.info("rebuilding invalid embedding cache %s: %s", cache_path, error)
         vectors = self._build_vectors()
         if cache_path is not None:
             self._save_cache(cache_path, vectors)
@@ -249,13 +332,20 @@ class EmbeddingIndex:
         raw_vectors = self._encoder.encode_documents(
             [build_document_text(chunk) for chunk in self._chunks]
         )
-        return _normalize_vectors(raw_vectors, dimension=self._dimension, label="document embeddings")
+        return _normalize_vectors(
+            raw_vectors,
+            dimension=self._dimension,
+            label="document embeddings",
+            expected_rows=len(self._chunks),
+        )
 
     def _load_cache(self, cache_path: Path) -> np.ndarray:
         with np.load(cache_path, allow_pickle=False) as archive:
             vectors = np.asarray(archive["vectors"])
             policy_ids = [str(value) for value in archive["policy_ids"].tolist()]
             manifest = json.loads(str(np.asarray(archive["manifest_json"]).item()))
+        if not isinstance(manifest, dict):
+            raise ValueError("cache manifest must be a JSON object")
         expected = self._manifest()
         for key in expected:
             if manifest.get(key) != expected[key]:
@@ -264,17 +354,25 @@ class EmbeddingIndex:
             raise ValueError("cache vectors must be float32")
         if policy_ids != expected["policy_ids"]:
             raise ValueError("cache policy IDs mismatch")
-        _validate_vector_matrix(vectors, dimension=self._dimension, label="cached embeddings")
-        if vectors.shape != (len(self._chunks), self._dimension):
-            raise ValueError(f"cache vectors have invalid shape: {vectors.shape}")
-        if vectors.shape[0] and not np.allclose(np.linalg.norm(vectors, axis=1), 1.0, atol=1e-5):
-            raise ValueError("cached embeddings are not L2 normalized")
+        _validate_vector_matrix(
+            vectors,
+            dimension=self._dimension,
+            label="cached embeddings",
+            expected_rows=len(self._chunks),
+        )
+        _validate_normalized_vectors(vectors, label="cached embeddings")
         return vectors
 
     def _save_cache(self, cache_path: Path, vectors: np.ndarray) -> None:
         cache_path.parent.mkdir(parents=True, exist_ok=True)
-        temporary_path = cache_path.with_name(f".{cache_path.name}.tmp")
         manifest_json = json.dumps(self._manifest(), ensure_ascii=False, sort_keys=True)
+        file_descriptor, temporary_name = tempfile.mkstemp(
+            prefix=f".{cache_path.name}.",
+            suffix=".npz",
+            dir=cache_path.parent,
+        )
+        os.close(file_descriptor)
+        temporary_path = Path(temporary_name)
         try:
             np.savez_compressed(
                 temporary_path,
@@ -282,9 +380,6 @@ class EmbeddingIndex:
                 policy_ids=np.asarray([chunk.policy_id for chunk in self._chunks]),
                 manifest_json=np.asarray(manifest_json),
             )
-            generated_path = temporary_path.with_name(f"{temporary_path.name}.npz")
-            os.replace(generated_path, cache_path)
+            os.replace(temporary_path, cache_path)
         finally:
-            for path in (temporary_path, temporary_path.with_name(f"{temporary_path.name}.npz")):
-                if path.exists():
-                    path.unlink()
+            temporary_path.unlink(missing_ok=True)

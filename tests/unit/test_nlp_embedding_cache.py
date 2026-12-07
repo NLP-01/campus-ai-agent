@@ -1,7 +1,10 @@
 import json
+from dataclasses import replace
 
 import numpy as np
+import pytest
 
+import backend.nlp.embedding as embedding_module
 from backend.nlp.corpus import PolicyChunk
 from backend.nlp.embedding import EmbeddingIndex
 
@@ -97,6 +100,71 @@ def test_invalid_cache_vectors_are_rebuilt(tmp_path):
         vectors = archive["vectors"]
     assert np.isfinite(vectors).all()
     assert np.allclose(np.linalg.norm(vectors, axis=1), 1.0)
+
+
+def test_wrong_cached_row_count_is_rebuilt(tmp_path):
+    chunks = [chunk("P-1"), chunk("P-2")]
+    make_index(chunks, tmp_path, CountingEncoder())
+    cache_path = tmp_path / "policy_embeddings.npz"
+    with np.load(cache_path, allow_pickle=False) as archive:
+        manifest = archive["manifest_json"]
+        policy_ids = archive["policy_ids"]
+        vectors = np.concatenate([archive["vectors"], archive["vectors"][:1]])
+    np.savez_compressed(cache_path, vectors=vectors, policy_ids=policy_ids, manifest_json=manifest)
+
+    rebuilt_encoder = CountingEncoder()
+    make_index(chunks, tmp_path, rebuilt_encoder)
+
+    assert rebuilt_encoder.document_calls == 1
+
+
+def test_non_object_manifest_is_rebuilt(tmp_path):
+    chunks = [chunk("P-1")]
+    make_index(chunks, tmp_path, CountingEncoder())
+    cache_path = tmp_path / "policy_embeddings.npz"
+    with np.load(cache_path, allow_pickle=False) as archive:
+        vectors = archive["vectors"]
+        policy_ids = archive["policy_ids"]
+    np.savez_compressed(
+        cache_path,
+        vectors=vectors,
+        policy_ids=policy_ids,
+        manifest_json=np.asarray("[1, 2, 3]"),
+    )
+
+    rebuilt_encoder = CountingEncoder()
+    make_index(chunks, tmp_path, rebuilt_encoder)
+
+    assert rebuilt_encoder.document_calls == 1
+
+
+def test_corrupt_npz_is_rebuilt(tmp_path):
+    chunks = [chunk("P-1")]
+    make_index(chunks, tmp_path, CountingEncoder())
+    (tmp_path / "policy_embeddings.npz").write_bytes(b"not an npz archive")
+
+    rebuilt_encoder = CountingEncoder()
+    make_index(chunks, tmp_path, rebuilt_encoder)
+
+    assert rebuilt_encoder.document_calls == 1
+
+
+def test_cache_save_failure_preserves_existing_cache_and_cleans_temp(tmp_path, monkeypatch):
+    chunks = [chunk("P-1"), chunk("P-2")]
+    make_index(chunks, tmp_path, CountingEncoder())
+    cache_path = tmp_path / "policy_embeddings.npz"
+    original_bytes = cache_path.read_bytes()
+
+    def fail_save(*args, **kwargs):
+        raise OSError("simulated cache write failure")
+
+    monkeypatch.setattr(embedding_module.np, "savez_compressed", fail_save)
+    changed_chunks = [chunks[0], replace(chunks[1], text="변경된 문서")]
+    with pytest.raises(OSError, match="simulated cache write failure"):
+        make_index(changed_chunks, tmp_path, CountingEncoder())
+
+    assert cache_path.read_bytes() == original_bytes
+    assert list(tmp_path.glob(".policy_embeddings.npz.*")) == []
 
 
 def test_cache_manifest_records_normalization_and_encoder_identity(tmp_path):
