@@ -110,6 +110,15 @@ def test_embedding_search_handles_empty_inputs_and_top_k_validation():
         index.search("질의", top_k=-1)
 
 
+@pytest.mark.parametrize("top_k", [True, 1.0, "1", None, -1])
+def test_embedding_top_k_requires_a_non_negative_integer(top_k):
+    encoder = FakeEncoder([[1.0, 0.0]])
+    index = EmbeddingIndex([chunk("P-1", "제1조", "문서")], **index_kwargs(encoder))
+
+    with pytest.raises(ValueError, match="non-negative integer"):
+        index.search("질의", top_k=top_k)
+
+
 @pytest.mark.parametrize("vectors", [
     [[float("nan"), 0.0]],
     [[float("inf"), 0.0]],
@@ -212,3 +221,25 @@ def test_invalid_query_vectors_are_rejected():
     index = EmbeddingIndex([chunk("P-1", "제1조", "문서")], **index_kwargs(encoder))
     with pytest.raises(ValueError, match="invalid embedding vector"):
         index.search("질의")
+
+
+def test_embedding_category_filter_is_applied_before_top_k_and_reranks_results():
+    encoder = FakeEncoder([[1.0, 0.0], [0.8, 0.6]], {"질의": [1.0, 0.0]})
+    index = EmbeddingIndex(
+        [chunk("P-GENERAL", "제1조", "일반", ("general",)),
+         chunk("P-LEAVE", "제2조", "휴학", ("leave",))],
+        **index_kwargs(encoder),
+    )
+
+    results = index.search("질의", top_k=1, category="leave")
+
+    assert [result.chunk.policy_id for result in results] == ["P-LEAVE"]
+    assert [result.rank for result in results] == [1]
+
+
+def test_embedding_invalid_category_is_rejected():
+    encoder = FakeEncoder([[1.0, 0.0]])
+    index = EmbeddingIndex([chunk("P-1", "제1조", "문서")], **index_kwargs(encoder))
+
+    with pytest.raises(ValueError, match="category"):
+        index.search("질의", category="unknown")

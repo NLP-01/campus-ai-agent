@@ -9,6 +9,17 @@ from typing import Any, Mapping
 
 
 _REQUIRED = ("policy_id", "version", "regulation", "section", "categories", "text")
+POLICY_CATEGORIES = frozenset({
+    "leave", "return", "grade", "attendance", "scholarship", "seat", "enrollment", "general",
+})
+
+
+def validate_category(category: str | None) -> str | None:
+    """Validate the optional policy category used by the search indexes."""
+    if category is not None and (not isinstance(category, str) or category not in POLICY_CATEGORIES):
+        allowed = ", ".join(sorted(POLICY_CATEGORIES))
+        raise ValueError(f"category must be one of: {allowed}")
+    return category
 
 
 @dataclass(frozen=True)
