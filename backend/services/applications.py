@@ -1,4 +1,5 @@
 """Leave and return applications: apply, cancel and term transitions (S-04, API_SPEC 4.0·4.6, DB_SPEC 3.2·5.3).
+`cancel(kind="SCHOLARSHIP")` cancels a scholarship application (S-03, DB_SPEC 5.2).
 
 `list_mine` (GET /api/me/applications) belongs to P-01 and is not implemented here.
 """
@@ -41,10 +42,21 @@ def apply_academic(conn: Connection, ctx: ServiceContext, type: AcademicApplicat
 
 
 def cancel(conn: Connection, ctx: ServiceContext, kind: CancelKind, application_id: int) -> WriteResult:
-    """Execution of `cancel_application`, inside the caller's transaction. Only PENDING is cancellable."""
+    """Execution of `cancel_application` (both kinds), inside the caller's transaction. Only PENDING is
+    cancellable."""
     error = rules.check_cancel(conn, ctx, kind, application_id)
     if error is not None:
         raise ServiceError(error)
+    if kind == "SCHOLARSHIP":
+        name = conn.execute(
+            text("UPDATE scholarship_applications SET status = 'CANCELLED', decided_at = CURRENT_TIMESTAMP"
+                 " WHERE application_id = :application_id AND status = 'PENDING'"
+                 " RETURNING (SELECT name FROM scholarships AS s"
+                 "  WHERE s.scholarship_id = scholarship_applications.scholarship_id)"),
+            {"application_id": application_id},
+        ).scalar_one()
+        return {"type": "application_cancel", "id": application_id, "status": "CANCELLED",
+                "message": f"{name} 신청을 취소했습니다. 취소 후에는 같은 장학금에 다시 신청할 수 없습니다."}
     row = conn.execute(
         text("UPDATE academic_applications SET status = 'CANCELLED', decided_at = CURRENT_TIMESTAMP"
              " WHERE application_id = :application_id AND status = 'PENDING'"
