@@ -263,8 +263,9 @@ def _build_embedding_chunks(
 ) -> tuple[_EmbeddingChunk, ...]:
     embedding_chunks: list[_EmbeddingChunk] = []
     for source_index, chunk in enumerate(chunks):
-        if _input_token_count(encoder, chunk.section, chunk.text) <= encoder.max_seq_length:
-            pieces = [(chunk.text, 0, len(chunk.text), _input_token_count(encoder, chunk.section, chunk.text))]
+        whole_document_token_count = _input_token_count(encoder, chunk.section, chunk.text)
+        if whole_document_token_count <= encoder.max_seq_length:
+            pieces = [(chunk.text, 0, len(chunk.text), whole_document_token_count)]
         else:
             pieces: list[tuple[str, int, int, int]] = []
             current_start: int | None = None
@@ -420,12 +421,14 @@ class EmbeddingIndex:
         self._model_revision = model_revision
         self._cache_dir = None if cache_dir is None else Path(cache_dir)
         self._cache_rebuild_reason: str | None = None
-        self._encoder = encoder or SentenceTransformerEncoder(
-            model_name,
-            model_revision,
-            device=device,
-            batch_size=batch_size,
-        )
+        if encoder is None:
+            encoder = SentenceTransformerEncoder(
+                model_name,
+                model_revision,
+                device=device,
+                batch_size=batch_size,
+            )
+        self._encoder = encoder
         if self._encoder.model_name != model_name or self._encoder.model_revision != model_revision:
             raise ValueError("encoder model identity does not match index configuration")
         self._dimension = int(self._encoder.dimension)
