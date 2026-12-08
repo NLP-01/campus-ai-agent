@@ -41,3 +41,51 @@ export interface Dashboard {
   active_seat: { room_name: string; seat_no: string; assigned_at: string } | null
   pending_applications: number
 }
+
+// API_SPEC 7장 Mock 승인·관리 API
+export type ApplicationStatus = 'PENDING' | 'APPROVED' | 'REJECTED' | 'CANCELLED'
+export type OperationMode = 'CLOSED' | 'OPEN' | 'OPEN_24H'
+
+export interface AdminApplication {
+  application_id: number
+  student_id: number
+  student_name: string
+  type: 'LEAVE' | 'RETURN'
+  leave_kind: 'GENERAL' | 'RE_LEAVE' | null
+  target_term_id: string
+  reason: string | null
+  status: ApplicationStatus
+  applied_at: string
+  decided_at: string | null
+  applied_to_status_at: string | null
+}
+
+export interface TermTransition {
+  student_id: number
+  application_id: number
+  from: AcademicStatus
+  to: AcademicStatus
+}
+
+export interface DecideResponse {
+  application_id: number
+  status: ApplicationStatus
+  decided_at: string
+  transitions: TermTransition[]
+}
+
+export interface DemoDateResponse {
+  demo_date: string
+  transitions?: TermTransition[]
+}
+
+export interface LibraryDay {
+  date: string
+  mode: OperationMode
+  note: string | null
+}
+
+export interface ResetResponse {
+  demo_date: string
+  seat_operation_check: boolean
+}
