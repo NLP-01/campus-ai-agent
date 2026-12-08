@@ -9,7 +9,6 @@ extra requirements.
 from __future__ import annotations
 
 import json
-import math
 import re
 from dataclasses import dataclass
 from fractions import Fraction
@@ -17,6 +16,7 @@ from functools import cache
 
 from sqlalchemy import Connection, Row, text
 
+from backend.rules import grade
 from backend.rules.validators import RULES_DIR
 from backend.services.contracts import (AllScholarshipEligibility, Check, EligibilityStatus, ErrorBody, ErrorCode,
                                         ScholarshipBasis, ScholarshipEligibility, ScholarshipResultItem,
@@ -120,15 +120,9 @@ class Facts:
         raise KeyError(key)
 
 
-def _truncate(value: Fraction, digits: int) -> float:
-    scale = 10 ** digits
-    return math.floor(value * scale) / scale
-
-
 def term_grades(conn: Connection, ctx: ServiceContext, term_id: TermId) -> TermGrades:
-    """GPA and earned credits of one term (grade.json): FINALIZED records only, excluded records skipped,
-    F counts in attempted but not earned credits, GPA truncated at two decimals. Not finalized before the
-    grade release date or while any record of the term is still ONGOING."""
+    """GPA and earned credits of one term (rules/grade.py). Not finalized before the grade release date or
+    while any record of the term is still ONGOING."""
     release = conn.execute(text("SELECT grade_release_date FROM academic_terms WHERE term_id = :term_id"),
                            {"term_id": term_id}).scalar_one()
     rows = conn.execute(
@@ -140,15 +134,8 @@ def term_grades(conn: Connection, ctx: ServiceContext, term_id: TermId) -> TermG
     finalized = ctx.demo_date.isoformat() >= release and all(row.grade_status == "FINALIZED" for row in rows)
     if not finalized:
         return TermGrades(term_id, release, False, None, None)
-    grade_file = _rule_file("grade")
-    points = grade_file["grade_points"]
-    digits = next(rule["value"] for rule in grade_file["rules"] if rule["rule_id"] == "GPA-TRUNCATE")
-    counted = [row for row in rows if row.gpa_excluded_reason is None]
-    attempted = sum(row.credits for row in counted)
-    earned = sum(row.credits for row in counted if row.grade_code != "F")
-    total = sum(Fraction(str(points[row.grade_code])) * row.credits for row in counted)
-    gpa = _truncate(total / attempted, digits) if attempted else None
-    return TermGrades(term_id, release, True, gpa, earned)
+    summary = grade.summarize(rows)
+    return TermGrades(term_id, release, True, summary.gpa, summary.earned_credits)
 
 
 def _last_term_with_records(conn: Connection, student_id: int, before_start: str, inclusive: bool) -> TermId | None:
