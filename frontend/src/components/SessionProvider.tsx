@@ -1,4 +1,5 @@
-import { useState, type ReactNode } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
+import { setUnauthenticatedHandler } from '../api/client'
 import { login, logout } from '../api/portal'
 import { SessionContext, type SessionStudent } from './session'
 
@@ -12,6 +13,14 @@ function stored(): SessionStudent | null {
 
 export default function SessionProvider({ children }: { children: ReactNode }) {
   const [student, setStudent] = useState<SessionStudent | null>(stored)
+
+  useEffect(() => {
+    setUnauthenticatedHandler(() => {
+      sessionStorage.removeItem(KEY)
+      setStudent(null)
+    })
+    return () => setUnauthenticatedHandler(null)
+  }, [])
 
   async function signIn(studentId: number) {
     const { student: signedIn } = await login(studentId)

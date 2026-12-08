@@ -1,9 +1,11 @@
+import { useCallback, useState } from 'react'
 import { Link, Navigate, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import Brand from './Brand'
 import { ChatIcon, MenuIcon } from './icons'
 import { findMenuTrail } from './menu'
 import { useSession } from './session'
 import Sidebar from './Sidebar'
+import UnsupportedModal from './UnsupportedModal'
 
 export interface PortalOutletContext {
   onUnsupported: (label: string) => void
@@ -14,13 +16,13 @@ export default function PortalLayout() {
   const { student, signOut } = useSession()
   const { pathname } = useLocation()
   const navigate = useNavigate()
+  const [unsupportedOpen, setUnsupportedOpen] = useState(false)
+  const onUnsupported = useCallback(() => setUnsupportedOpen(true), [])
+  const closeUnsupported = useCallback(() => setUnsupportedOpen(false), [])
 
   if (!student) return <Navigate to="/login" replace />
 
   const trail = pathname === '/' ? ['포털 메인'] : pathname === '/chat' ? ['AI 학사 도우미'] : findMenuTrail(pathname)
-
-  // 미지원 메뉴 모달("현재 지원하지 않는 메뉴입니다.")은 F-02에서 붙인다. 지금은 버튼만 있다.
-  function onUnsupported(_label: string) {}
 
   async function handleSignOut() {
     await signOut()
@@ -49,6 +51,7 @@ export default function PortalLayout() {
       <main className="portal-main">
         <Outlet context={{ onUnsupported } satisfies PortalOutletContext} />
       </main>
+      {unsupportedOpen && <UnsupportedModal onClose={closeUnsupported} />}
     </div>
   )
 }
