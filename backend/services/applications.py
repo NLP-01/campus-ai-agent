@@ -1,6 +1,7 @@
 """Leave and return applications: apply, cancel and term transitions (S-04, API_SPEC 4.0·4.6, DB_SPEC 3.2·5.3).
 `cancel(kind="SCHOLARSHIP")` cancels a scholarship application (S-03, DB_SPEC 5.2).
 
+`list_for_admin` and `decide` are the Mock approval panel's functions (P-03, API_SPEC 7장).
 `list_mine` (GET /api/me/applications) belongs to P-01 and is not implemented here.
 """
 from __future__ import annotations
@@ -11,8 +12,8 @@ from sqlalchemy import Connection, text
 
 from backend import rules
 from backend.rules.academic import REQUESTED_SEMESTERS, first_failure
-from backend.services.contracts import (AcademicApplicationType, CancelKind, ServiceContext, ServiceError, TermId,
-                                        TermTransition, WriteResult)
+from backend.services.contracts import (AcademicApplicationType, CancelKind, ErrorCode, ServiceContext, ServiceError,
+                                        TermId, TermTransition, WriteResult)
 
 TYPE_LABEL = {("LEAVE", "GENERAL"): "일반휴학", ("LEAVE", "RE_LEAVE"): "재휴학", ("RETURN", None): "복학"}
 
@@ -151,3 +152,63 @@ def _apply_applications(conn: Connection, day: str) -> list[TermTransition]:
         transitions.append({"student_id": app.student_id, "application_id": app.application_id,
                             "from": before, "to": after})
     return transitions
+
+
+# ---------------------------------------------------------------- Mock approval panel (P-03, API_SPEC 7장)
+
+APPLICATION_STATUSES = ("PENDING", "APPROVED", "REJECTED", "CANCELLED")
+DECISIONS = ("APPROVED", "REJECTED")
+
+
+def _utc_iso(timestamp: str | None) -> str | None:
+    """SQLite CURRENT_TIMESTAMP ('YYYY-MM-DD HH:MM:SS', UTC) → API_SPEC 2.1 ISO 8601 UTC."""
+    return None if timestamp is None else timestamp.replace(" ", "T") + "Z"
+
+
+def list_for_admin(conn: Connection, status: str | None = None) -> list[dict]:
+    """GET /api/admin/applications: every student's leave/return applications, oldest first.
+
+    Admin-only, so it takes no `ctx` (no session student). `status=None` lists all of them.
+    """
+    if status is not None and status not in APPLICATION_STATUSES:
+        raise ServiceError({"code": ErrorCode.INVALID_PARAMETER, "message": f"알 수 없는 신청 상태입니다: {status}",
+                            "details": {"status": status, "allowed": list(APPLICATION_STATUSES)}})
+    rows = conn.execute(
+        text("SELECT app.*, s.name AS student_name FROM academic_applications AS app"
+             " JOIN students AS s ON s.student_id = app.student_id"
+             " WHERE :status IS NULL OR app.status = :status ORDER BY app.application_id"),
+        {"status": status},
+    ).all()
+    return [{"application_id": row.application_id, "student_id": row.student_id, "student_name": row.student_name,
+             "type": row.application_type, "leave_kind": row.leave_kind, "target_term_id": row.target_term_id,
+             "reason": row.reason, "status": row.status, "applied_at": _utc_iso(row.applied_at),
+             "decided_at": _utc_iso(row.decided_at), "applied_to_status_at": _utc_iso(row.applied_to_status_at)}
+            for row in rows]
+
+
+def decide(conn: Connection, application_id: int, decision: str, demo_date: date) -> dict:
+    """POST /api/admin/applications/{id}/decide, in the caller's `BEGIN IMMEDIATE` transaction.
+
+    The Mock advisor/department head approves or rejects a PENDING application (DB_SPEC 5.3 step 5).
+    Right after an approval `apply_term_transitions` runs, so a target term that has already started is
+    applied at once; a rejection returns no transitions.
+    """
+    if decision not in DECISIONS:
+        raise ServiceError({"code": ErrorCode.INVALID_PARAMETER, "message": f"decision은 APPROVED 또는 REJECTED여야 합니다: {decision}",
+                            "details": {"decision": decision}})
+    status = conn.execute(text("SELECT status FROM academic_applications WHERE application_id = :id"),
+                          {"id": application_id}).scalar_one_or_none()
+    if status is None:
+        raise ServiceError({"code": ErrorCode.NOT_FOUND, "message": "휴·복학 신청을 찾을 수 없습니다.",
+                            "details": {"application_id": application_id}})
+    if status != "PENDING":
+        raise ServiceError({"code": ErrorCode.DRAFT_NOT_PENDING, "message": f"이미 처리된 신청입니다(현재 상태: {status}).",
+                            "details": {"application_id": application_id, "status": status}})
+    decided_at = conn.execute(
+        text("UPDATE academic_applications SET status = :decision, decided_at = CURRENT_TIMESTAMP"
+             " WHERE application_id = :id AND status = 'PENDING' RETURNING decided_at"),
+        {"decision": decision, "id": application_id},
+    ).scalar_one()
+    transitions = apply_term_transitions(conn, demo_date) if decision == "APPROVED" else []
+    return {"application_id": application_id, "status": decision, "decided_at": _utc_iso(decided_at),
+            "transitions": transitions}

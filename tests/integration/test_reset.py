@@ -1,10 +1,12 @@
 """US4: reset always yields the same state, never breaks the existing DB, and touches only DB files."""
 import sqlite3
 import sys
+from datetime import date
 
 import pytest
 
 from backend.db import seed
+from backend.services.demo_settings import load_settings, update_settings
 from scripts import reset as reset_cli
 
 
@@ -88,10 +90,20 @@ def test_reset_touches_only_database_files(db_path):
 
 
 def test_reset_cli(db_path, capsys):
-    assert reset_cli.main(["--db", str(db_path)]) == 0
+    assert reset_cli.main(["--db", str(db_path)], root=db_path.parent) == 0
     assert "students: 15" in capsys.readouterr().out
 
 
+def test_reset_cli_restores_default_demo_settings(db_path, capsys, monkeypatch):
+    """P-03: the script also restores demo_date (DB_SPEC 7장 리셋)."""
+    monkeypatch.delenv("DEMO_DATE_DEFAULT", raising=False)
+    update_settings(demo_date=date(2027, 3, 2), seat_operation_check=False, root=db_path.parent)
+    assert reset_cli.main(["--db", str(db_path)], root=db_path.parent) == 0
+    assert not (db_path.parent / "var" / "demo_settings.json").exists()
+    assert load_settings(root=db_path.parent).demo_date == date(2026, 11, 16)
+    assert "demo_date: 2026-11-16, seat_operation_check: True" in capsys.readouterr().out
+
+
 def test_reset_cli_validation_failure(db_path, bad_rules, capsys):
-    assert reset_cli.main(["--db", str(db_path)], rules_path=bad_rules) == 1
+    assert reset_cli.main(["--db", str(db_path)], rules_path=bad_rules, root=db_path.parent) == 1
     assert "SCH-LEESB" in capsys.readouterr().out

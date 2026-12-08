@@ -1,4 +1,7 @@
-"""Reading rooms and seats: lookup, assignment and release (S-05, API_SPEC 4.7·6.1, DB_SPEC 5.4)."""
+"""Reading rooms and seats: lookup, assignment and release (S-05, API_SPEC 4.7·6.1, DB_SPEC 5.4).
+
+The operating-day exception functions at the end belong to the Mock admin panel (P-03, API_SPEC 7장).
+"""
 from __future__ import annotations
 
 from sqlalchemy import Connection, exc, text
@@ -102,3 +105,42 @@ def release(conn: Connection, ctx: ServiceContext) -> WriteResult:
                       " WHERE assignment_id = :assignment_id"), {"assignment_id": row.assignment_id})
     return {"type": "seat_release", "id": row.assignment_id, "status": "RELEASED",
             "message": f"{row.room_name} {row.seat_no}번 좌석을 반납했습니다."}
+
+
+# ---------------------------------------------------------------- operating-day exceptions (P-03, API_SPEC 7장)
+
+OPERATION_MODES = ("CLOSED", "OPEN", "OPEN_24H")
+
+
+def _operation_day(row) -> dict:
+    return {"date": row.op_date, "mode": row.mode, "note": row.note}
+
+
+def list_operation_days(conn: Connection, date_from: str | None = None, date_to: str | None = None) -> list[dict]:
+    """GET /api/admin/library-days: registered exceptions only (days without a row use the default rule)."""
+    rows = conn.execute(
+        text("SELECT op_date, mode, note FROM library_operation_days"
+             " WHERE (:date_from IS NULL OR op_date >= :date_from) AND (:date_to IS NULL OR op_date <= :date_to)"
+             " ORDER BY op_date"),
+        {"date_from": date_from, "date_to": date_to},
+    )
+    return [_operation_day(row) for row in rows]
+
+
+def set_operation_day(conn: Connection, day: str, mode: str, note: str | None = None) -> dict:
+    """PUT /api/admin/library-days/{date}: register or replace the day's exception."""
+    if mode not in OPERATION_MODES:
+        raise ServiceError({"code": ErrorCode.INVALID_PARAMETER, "message": f"알 수 없는 운영 방식입니다: {mode}",
+                            "details": {"mode": mode, "allowed": list(OPERATION_MODES)}})
+    row = conn.execute(
+        text("INSERT INTO library_operation_days (op_date, mode, note) VALUES (:day, :mode, :note)"
+             " ON CONFLICT (op_date) DO UPDATE SET mode = excluded.mode, note = excluded.note"
+             " RETURNING op_date, mode, note"),
+        {"day": day, "mode": mode, "note": note},
+    ).one()
+    return _operation_day(row)
+
+
+def delete_operation_day(conn: Connection, day: str) -> None:
+    """DELETE /api/admin/library-days/{date}: back to the default rule. A day without a row is a no-op."""
+    conn.execute(text("DELETE FROM library_operation_days WHERE op_date = :day"), {"day": day})
