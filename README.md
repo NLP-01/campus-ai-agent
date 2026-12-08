@@ -108,6 +108,13 @@ npm ci
 ```
 
 개발 서버를 실행하고 `http://localhost:5173`을 연다. `/api` 요청은 FastAPI(`localhost:8000`)로 프록시된다(API_SPEC 10장).
+실제 API를 쓰는 화면은 저장소 루트에서 백엔드 서버도 함께 띄운다.
+
+```bash
+.venv/bin/python -m uvicorn backend.main:app --reload   # Windows: .\.venv\Scripts\python.exe -m uvicorn backend.main:app --reload
+```
+
+DB 파일(`campus.db`)이 아직 없으면 Mock 승인 패널(로그인 화면의 `admin` 링크)에서 `.env`의 `ADMIN_TOKEN`을 입력하고 **전체 초기화**를 누르면 시드 데이터로 만들어진다.
 
 ```bash
 npm run dev
