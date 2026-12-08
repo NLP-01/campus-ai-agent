@@ -1,0 +1,6 @@
+{
+  "relevance_threshold": 0.84,
+  "enable_semantic_resolution": false,
+  "resolution_threshold": null,
+  "min_margin": null
+}
