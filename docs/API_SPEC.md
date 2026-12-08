@@ -1,6 +1,6 @@
 # 자연어 기반 학사 행정 AI 에이전트 — REST API 설계안
 
-> **버전:** API v1.11 (2026-11-30) — 프론트 연동 공백 정리: 목록 응답 형식(2.1·4장), `GET /api/terms`에 `current_term_id`·`next_term_id`, 로그인 목록 `scenario`의 출처(3장), 대화 복원의 사용자 메시지 타입 `user`와 응답 예시(5.2·5.3), 카드 상태 응답(6.3), 관리자 토큰 전달 방식·`GET /api/admin/seat-hours-check`·관리 API 응답 예시(7장). 이전 v1.10: 4.0에 내부 함수 `applications.apply_term_transitions(conn, demo_date)`와 `TermTransition` 추가, 관련 설계 참조를 `SPEC.md`·`DB_SPEC.md`로 정리. 이전 v1.9: 실행 함수의 트랜잭션 주체를 호출하는 쪽(승인 게이트)으로 명시(4.0, 6.1, DB_SPEC 6.1 정합성과 일치). 이전 v1.8: 서비스 계약 4.0절 추가(공통 인자 `conn`·`ServiceContext`, 판정 반환·실행 예외 구분, 쓰기 함수 5종의 실행·사전 검사 함수와 담당, `WriteResult`, 계층 경계), 8장에 `FORBIDDEN` 추가. 이전 v1.7: 교차 검증 반영: 장학 판정 `PENDING_GRADES`·`scholarship_id`·대상 학기 정보(`target_term_id`, `target_semester_no`, 기준학기 확정 여부), 정규학기 공통 검사 `SCH-REGULAR-TERM`, 열람실 운영 상태(`operation`)와 운영일 관리 API, 채팅 대화 항목 원본 보관. 이전 v1.6: 장학 판정 응답에 `selection`, `apply_candidates`, 요약 제외 반영. 이전: 장학 전체 일괄 판정(`GET /api/me/scholarship-eligibility`). 이전: 대화 초기화(`DELETE /api/chat/{id}`), 대화 보관 정책. 이전: 장학 판정 3단 결과·신청 방법, 성적 응답(절사·재수강·학사경고), `APPLY_NOT_SUPPORTED`. 이전: 재휴학(`leave_kind`), 학사일정 기반 신청 기간, 승인 카드 경고 문구, 승인 주체 표기(지도교수·학과장 Mock)
+> **버전:** API v1.12 (2026-12-08) — 구현 결과 반영: 확정 학점이 없을 때 `gpa: null`(4.3), `CourseRef`에 `term_id` 추가(4장 목록 응답·4.4), `demo_date` 이후 출결 기록 제외(4.4), 기준학기가 없으면 `basis.term_id`·`grade_release_date`가 `null`(4.5), 재휴학 판정 예시를 실제 규칙으로 수정(4.5.1), 좌석 예시를 시드 값으로 수정(4.7·9장), 이미 처리된 신청의 재처리 응답(7장). 이전 v1.11 (2026-11-30): 프론트 연동 공백 정리: 목록 응답 형식(2.1·4장), `GET /api/terms`에 `current_term_id`·`next_term_id`, 로그인 목록 `scenario`의 출처(3장), 대화 복원의 사용자 메시지 타입 `user`와 응답 예시(5.2·5.3), 카드 상태 응답(6.3), 관리자 토큰 전달 방식·`GET /api/admin/seat-hours-check`·관리 API 응답 예시(7장). 이전 v1.10: 4.0에 내부 함수 `applications.apply_term_transitions(conn, demo_date)`와 `TermTransition` 추가, 관련 설계 참조를 `SPEC.md`·`DB_SPEC.md`로 정리. 이전 v1.9: 실행 함수의 트랜잭션 주체를 호출하는 쪽(승인 게이트)으로 명시(4.0, 6.1, DB_SPEC 6.1 정합성과 일치). 이전 v1.8: 서비스 계약 4.0절 추가(공통 인자 `conn`·`ServiceContext`, 판정 반환·실행 예외 구분, 쓰기 함수 5종의 실행·사전 검사 함수와 담당, `WriteResult`, 계층 경계), 8장에 `FORBIDDEN` 추가. 이전 v1.7: 교차 검증 반영: 장학 판정 `PENDING_GRADES`·`scholarship_id`·대상 학기 정보(`target_term_id`, `target_semester_no`, 기준학기 확정 여부), 정규학기 공통 검사 `SCH-REGULAR-TERM`, 열람실 운영 상태(`operation`)와 운영일 관리 API, 채팅 대화 항목 원본 보관. 이전 v1.6: 장학 판정 응답에 `selection`, `apply_candidates`, 요약 제외 반영. 이전: 장학 전체 일괄 판정(`GET /api/me/scholarship-eligibility`). 이전: 대화 초기화(`DELETE /api/chat/{id}`), 대화 보관 정책. 이전: 장학 판정 3단 결과·신청 방법, 성적 응답(절사·재수강·학사경고), `APPLY_NOT_SUPPORTED`. 이전: 재휴학(`leave_kind`), 학사일정 기반 신청 기간, 승인 카드 경고 문구, 승인 주체 표기(지도교수·학과장 Mock)
 > **관련 설계:** `SPEC.md` (아키텍처) · `DB_SPEC.md` (DB)  
 > **서버:** Python FastAPI (로컬 실행), Pydantic 모델 기반 — `/docs`에서 OpenAPI 문서 자동 생성  
 > **범위:** 데모 로그인, 메뉴용 조회 API, 채팅 API, 승인 카드 API, Mock 승인·관리 API  
@@ -105,7 +105,7 @@
 | GET | `/api/me/seat` | (`get_my_applications`에 포함) | `seats.get_active` |
 
 **목록 응답**
-목록은 2.1에 따라 객체로 감싼다. 키는 `/api/terms` → `terms`, `/api/me/courses` → `courses`, `/api/scholarships` → `scholarships`, `/api/study-rooms` → `rooms`다. 항목 필드는 `contracts.py`의 `TermSummary`·`CourseRef`·`ScholarshipSummary`·`RoomRef`와 같다. `/api/me/seat`은 `{ "active_seat": {...} | null }`이다(4.2 `active_seat`와 같은 필드).
+목록은 2.1에 따라 객체로 감싼다. 키는 `/api/terms` → `terms`, `/api/me/courses` → `courses`, `/api/scholarships` → `scholarships`, `/api/study-rooms` → `rooms`다. 항목 필드는 `contracts.py`의 `TermSummary`·`CourseRef`·`ScholarshipSummary`·`RoomRef`와 같다. `CourseRef`는 `term_id`를 포함해 재수강처럼 학기만 다른 같은 강의를 구분한다. `/api/me/seat`은 `{ "active_seat": {...} | null }`이다(4.2 `active_seat`와 같은 필드).
 
 `GET /api/terms`는 `demo_date` 기준 현재 학기와 다음 학기(아직 시작하지 않은 가장 가까운 학기)를 함께 내려 준다. 화면은 이 값을 `academic-eligibility`의 `target_term_id` 등 학기 기본값으로 쓴다. 해당 학기가 없으면 `null`이다.
 ```json
@@ -197,12 +197,12 @@ REST 계층은 예외를 2.2의 에러 형식으로, 툴 계층은 `function_cal
   "cumulative": { "gpa": 3.98, "earned_credits": 54 }
 }
 ```
-`ONGOING` 과목은 `grade_code: null`로 포함하고 평점 계산에서 제외한다(`has_ongoing: true`). `gpa`는 소수점 셋째 자리 이하 **절사** 값이다. 재수강으로 N/A 처리된 이전 성적은 `gpa_excluded_reason: "RETAKEN"`, `grade_code: "N/A"`로 내려준다(표시용, DB에는 원래 성적 보관). `pending_grade_code`는 응답에 포함하지 않는다.
+`ONGOING` 과목은 `grade_code: null`로 포함하고 평점 계산에서 제외한다(`has_ongoing: true`). `gpa`는 소수점 셋째 자리 이하 **절사** 값이다. 재수강으로 N/A 처리된 이전 성적은 `gpa_excluded_reason: "RETAKEN"`, `grade_code: "N/A"`로 내려준다(표시용, DB에는 원래 성적 보관). `pending_grade_code`는 응답에 포함하지 않는다. 확정된 학점이 없으면(진행 중인 학기, 수강 기록 없음) 학기·누적 `gpa`는 `null`이고 `attempted_credits`·`earned_credits`는 0이다. `0.0`으로 내려 "평점 0.0"으로 안내되는 일을 막는다.
 
 ### 4.4 `GET /api/me/courses/{course_id}/attendance`
 ```json
 {
-  "course": { "course_id": 3, "course_code": "CS101", "course_name": "인공지능개론", "section": "01" },
+  "course": { "course_id": 3, "term_id": "2026-2", "course_code": "CS101", "course_name": "인공지능개론", "section": "01" },
   "summary": { "PRESENT": 10, "LATE": 1, "ABSENT": 2, "EXCUSED": 0 },
   "records": [
     { "session_date": "2026-09-08", "session_no": 1, "status": "PRESENT" }
@@ -210,10 +210,10 @@ REST 계층은 예외를 2.2의 에러 형식으로, 툴 계층은 `function_cal
   "note": "기록이 없는 수업일은 결석으로 처리하지 않습니다."
 }
 ```
-메뉴 경로는 `course_id`를 직접 받는다. 별칭("AI개론") 해석은 채팅 경로의 GPT 툴에서만 Entity Resolver가 수행한다.
+`demo_date`보다 뒤 날짜의 출결 기록은 응답에서 제외한다. 메뉴 경로는 `course_id`를 직접 받는다. 별칭("AI개론") 해석은 채팅 경로의 GPT 툴에서만 Entity Resolver가 수행한다.
 
 ### 4.5 `GET /api/scholarships/{scholarship_id}/eligibility`
-판정 기준은 `policies/rules/scholarship.json`이며, 각 검사 항목에 근거 조항 `source`를 붙인다. `status`는 `ELIGIBLE` / `NEEDS_VERIFICATION` / `PENDING_GRADES` / `NOT_ELIGIBLE` 중 하나다(결정 순서는 `scholarship.json`의 `status_resolution`). 성적 미확정이면 성적 검사는 `passed: null`이고 `basis.finalized: false`, `basis.grade_release_date`가 함께 내려간다.
+판정 기준은 `policies/rules/scholarship.json`이며, 각 검사 항목에 근거 조항 `source`를 붙인다. `status`는 `ELIGIBLE` / `NEEDS_VERIFICATION` / `PENDING_GRADES` / `NOT_ELIGIBLE` 중 하나다(결정 순서는 `scholarship.json`의 `status_resolution`). 성적 미확정이면 성적 검사는 `passed: null`이고 `basis.finalized: false`, `basis.grade_release_date`가 함께 내려간다. 기준학기가 없으면(입학 첫 학기) `basis.term_id`와 `basis.grade_release_date`는 `null`이다.
 ```json
 {
   "scholarship_id": 4, "name": "면학A장학금", "rule_id": "SCH-MYEONHAK-A",
@@ -290,8 +290,8 @@ REST 계층은 예외를 2.2의 에러 형식으로, 툴 계층은 `function_cal
   "eligible": true,
   "checks": [
     { "rule": "LEAVE-CONSECUTIVE-LIMIT", "required": "<= 4", "actual": 2, "passed": true, "source": ["SKU-LEAVE-009", "SKU-FAQ-002"] },
-    { "rule": "LEAVE-APPLICATION-WINDOW", "required": "2027-01-18 ~ 2027-05-31", "actual": "2027-01-20", "passed": true, "source": ["SKU-LEAVE-006", "SKU-FAQ-007"] }
-  ]
+    { "rule": "LEAVE-RE-LEAVE-WINDOW", "required": "2027-01-18 ~ 2027-01-29", "actual": "2027-01-20", "passed": true, "source": ["SKU-LEAVE-009", "SKU-FAQ-007"] }
+  ]  // 일부 검사 항목 생략
 }
 ```
 
@@ -313,12 +313,12 @@ REST 계층은 예외를 2.2의 에러 형식으로, 툴 계층은 `function_cal
 ### 4.7 `GET /api/study-rooms/{room_id}/seats`
 ```json
 {
-  "room": { "room_id": 2, "name": "8층 제1열람실", "location": "도서관 8층" },
+  "room": { "room_id": 1, "name": "8층 제1열람실", "location": "학술정보관 8층" },
   "seats": [
-    { "seat_id": 193, "seat_no": "193", "is_window": true, "has_outlet": false,
+    { "seat_id": 8, "seat_no": "193", "is_window": true, "has_outlet": true,
       "state": "AVAILABLE" }
   ],
-  "counts": { "total": 30, "available": 21, "in_use": 8, "disabled": 1 },
+  "counts": { "total": 12, "available": 11, "in_use": 0, "disabled": 1 },
   "operation": { "date": "2026-11-16", "mode": "OPEN", "hours": "06:00~23:00", "open_now": true }
 }
 ```
@@ -490,6 +490,7 @@ MVP는 **비스트리밍**(턴이 끝나면 한 번에 응답)이다. 툴 호출
     "decided_at": null, "applied_to_status_at": null } ] }
 
 // POST /api/admin/applications/{application_id}/decide 응답 — 승인 직후 apply_term_transitions() 결과 포함(반려면 빈 배열)
+// 이미 처리된 신청(APPROVED·REJECTED·CANCELLED)을 다시 decide하면 409 DRAFT_NOT_PENDING
 { "application_id": 7, "status": "APPROVED", "decided_at": "2026-11-16T03:20:00Z", "transitions": [] }
 
 // GET·POST /api/admin/seat-hours-check 응답
@@ -546,7 +547,7 @@ GPT 툴 결과의 `status`/`code`와 REST 에러 `code`가 공유한다.
 
 | HTTP | Endpoint | 동작 |
 |---|---|---|
-| POST | `/api/me/actions` | `{ "action_type": "ASSIGN_SEAT", "payload": { "seat_id": 193 } }` → Approval Gate 사전 검사 → 승인 카드 반환 |
+| POST | `/api/me/actions` | `{ "action_type": "ASSIGN_SEAT", "payload": { "seat_id": 8 } }` → Approval Gate 사전 검사 → 승인 카드 반환 |
 | POST | `/api/actions/{id}/confirm` | 6.1과 동일 (`conversation_id` 없는 초안은 GPT 재개 없이 결과만 반환) |
 
 이 경우 `action_drafts.conversation_id`·`call_id`를 NULL 허용으로 바꾸고 `UNIQUE (conversation_id, call_id)`는 둘 다 NOT NULL일 때만 적용한다.

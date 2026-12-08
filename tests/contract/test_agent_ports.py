@@ -26,6 +26,16 @@ def test_owner_is_frozen_and_context_is_validated():
             RuntimeContext("instructions", date, "2026-2", "2027-1")
 
 
+def test_runtime_context_allows_missing_terms():
+    # Between terms (2027-03-01) there is no current term; from 2027-03-02 there is no next term.
+    context = RuntimeContext("instructions", "2027-03-01", None, "2027-1")
+    assert '"current_term_id": null' in context.instructions()
+    assert '"next_term_id": null' in RuntimeContext("instructions", "2027-03-02", "2027-1", None).instructions()
+    for term in ["", " ", 1]:
+        with pytest.raises(BoundaryError):
+            RuntimeContext("instructions", "2027-03-01", term, "2027-1")
+
+
 def test_cleanup_results_validate_counts_and_status():
     owner = SessionOwner("session", 1)
     ref = PrepareCorrelation(owner, "c_test", "call_1")

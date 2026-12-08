@@ -243,6 +243,7 @@ class GradesService(Protocol):
 
 class CourseRef(TypedDict):
     course_id: int
+    term_id: TermId  # tells apart the same course taken in different terms (retake)
     course_code: str
     course_name: str
     section: str
@@ -295,9 +296,9 @@ class Check(TypedDict):
 class ScholarshipBasis(TypedDict):
     target_term_id: TermId
     target_semester_no: int
-    term_id: TermId  # student-specific basis term
+    term_id: TermId | None  # student-specific basis term; None with no basis term (first term after entry)
     finalized: bool
-    grade_release_date: IsoDate
+    grade_release_date: IsoDate | None  # None with no basis term
     # present only in the bulk response (4.5.1)
     gpa: NotRequired[float]
     earned_credits: NotRequired[int]

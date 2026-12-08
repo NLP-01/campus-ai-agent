@@ -24,7 +24,7 @@ def get_attendance(conn: Connection, ctx: ServiceContext, course_id: int) -> Att
     Records dated after `demo_date` are left out. A course the student does not take raises NOT_FOUND."""
     _get_student(conn, ctx)
     enrollment = conn.execute(
-        text("SELECT e.enrollment_id, c.course_id, c.course_code, c.course_name, c.section FROM enrollments AS e"
+        text("SELECT e.enrollment_id, c.course_id, c.term_id, c.course_code, c.course_name, c.section FROM enrollments AS e"
              " JOIN courses AS c ON c.course_id = e.course_id"
              " WHERE e.student_id = :student_id AND e.course_id = :course_id"),
         {"student_id": ctx.student_id, "course_id": course_id},

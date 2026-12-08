@@ -17,8 +17,8 @@ def ensure_term(conn: Connection, term_id: TermId) -> None:
 
 
 def course_ref(row) -> CourseRef:
-    return {"course_id": row.course_id, "course_code": row.course_code, "course_name": row.course_name,
-            "section": row.section}
+    return {"course_id": row.course_id, "term_id": row.term_id, "course_code": row.course_code,
+            "course_name": row.course_name, "section": row.section}
 
 
 def get_my_courses(conn: Connection, ctx: ServiceContext, term_id: TermId | None = None) -> list[CourseRef]:
@@ -28,7 +28,7 @@ def get_my_courses(conn: Connection, ctx: ServiceContext, term_id: TermId | None
     if term_id is not None:
         ensure_term(conn, term_id)
     rows = conn.execute(
-        text("SELECT c.course_id, c.course_code, c.course_name, c.section FROM enrollments AS e"
+        text("SELECT c.course_id, c.term_id, c.course_code, c.course_name, c.section FROM enrollments AS e"
              " JOIN courses AS c ON c.course_id = e.course_id"
              " JOIN academic_terms AS t ON t.term_id = c.term_id"
              " WHERE e.student_id = :student_id AND (:term_id IS NULL OR c.term_id = :term_id)"

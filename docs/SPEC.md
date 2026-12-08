@@ -3,7 +3,7 @@
 > **문서 유형:** NLP 기말 팀 프로젝트 설계안  
 > **버전:** v3.10 — GPT + 직접 구현한 NLP 검색 + 승인 게이트(Approval Gate)  
 > **수정일:** 2026-11-23  
-> **관련 설계:** `DB_SPEC.md` (DB v1.6, 13개 테이블) · `API_SPEC.md` (REST API v1.11)  
+> **관련 설계:** `DB_SPEC.md` (DB v1.7, 13개 테이블) · `API_SPEC.md` (REST API v1.12)  
 > **실행 환경:** 로컬 웹 애플리케이션 + GPT API(인터넷 필요)  
 > **데이터 범위:** 학생·강의·성적·신청·좌석은 가상(Mock) 데이터. RAG 코퍼스는 **서경대 규정 223개 조항**(학칙은 2026학년도 요람, 시험·성적·휴·복학·장학금 지급·수강신청 세칙·학사경고·수업 운영·학술정보관 규정은 2024. 9. 1. 규정집, 재입학 세칙은 요람) + **학사 운영 안내 21개**(휴·복학·성적·장학·출결·열람실 FAQ·공지·학사일정) = 총 244개(`policies/chunks.jsonl`)  
 > **v3.10 변경:** 9장 디렉터리를 실제 저장소 구조로 다시 작성(예정 파일 표시, `backend/actions`·`admin`·`policies` 삭제, 프론트 소스 공유), 참조 파일명 정리(8.2 → `API_SPEC.md`), 관련 설계 버전 갱신.  
@@ -359,7 +359,7 @@ stateDiagram-v2
 **대화 예시**
 
 > 학생: “8층 도서관 창가 자리 신청해 줘.”  
-> GPT: `list_study_rooms` → `get_available_seats(room_id=2, want_window=true)` → `assign_seat(seat_id=193)` 호출  
+> GPT: `list_study_rooms` → `get_available_seats(room_id=1, want_window=true)` → `assign_seat(seat_id=8)` 호출  
 > 화면: “확인 결과 창가 자리는 **193번**입니다. 193번으로 신청할까요?” **[네] [아니요]**  
 > 학생: [네] 클릭 → 발급 실행·재조회 → “8층 제1열람실 193번 좌석이 발급되었습니다.”
 
@@ -457,7 +457,7 @@ sequenceDiagram
     G-->>API: get_available_seats(...) 요청
     API->>D: 빈 좌석 조회
     API->>G: 결과 (193번 등)
-    G-->>API: assign_seat(seat_id=193) 요청
+    G-->>API: assign_seat(seat_id=8) 요청
     API->>AG: 쓰기 Tool → 가로챔
     AG->>D: 인자·권한 검증 + 사전 자격 검사
     AG->>D: action_drafts(PREPARED, call_id) 저장
