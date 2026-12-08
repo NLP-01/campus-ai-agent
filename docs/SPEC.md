@@ -638,7 +638,8 @@ campus-ai-agent/
 │   │   ├── chatgpt_auth.py      # Sign in with ChatGPT 로그인·토큰 갱신 (로컬 1회 로그인)
 │   │   ├── (툴 레지스트리)       # 툴 16개 스키마·설명문, requires_approval 플래그 (예정, A-02a)
 │   │   ├── approval_gate.py     # ApprovalPort 구현: 쓰기 Tool 보류, 승인 카드, confirm/decline, 만료·SUPERSEDED (예정, G-01~03)
-│   │   └── runtime_context.py   # ContextProvider 구현: instructions에 붙일 데모 날짜·학기 컨텍스트 (예정, A-02b)
+│   │   ├── tool_services.py     # 툴 16개 ↔ 서비스 함수: 읽기 핸들러, 쓰기 툴 사전 검사·실행 함수 표 (A-02b)
+│   │   └── runtime_context.py   # ContextProvider 구현: instructions에 붙일 데모 날짜·학기 컨텍스트 (A-02b)
 │   ├── rules/
 │   │   ├── validators.py        # 규칙 JSON 무결성·source 검증 (B-03)
 │   │   └── (판정 함수)           # rules.check_* — 장학·휴복학·좌석·취소 사전 검사 (예정, S-03~05)

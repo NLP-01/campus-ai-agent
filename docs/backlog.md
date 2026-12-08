@@ -60,7 +60,7 @@
 | A-04 | **(완료)** LLM 어댑터 `llm_client.py` (chatgpt_plan / api_key 명시적 설정 전환, `instructions`·`store:false`·`parallel_tool_calls:false`, `output_item.done` 원형 보존·`response.completed` 완료 확인), Sign in with ChatGPT 로그인 스크립트, 한도·자격 오류 처리. **완료(2026-11-19, 승인된 SC-001): 실제 플랜 2턴 완료·받은 output 전체 원형/순서/호출 대응 보존·fixture 정답 확인. 추론 항목 부재는 실패가 아니며 반환 시 보존 필수.** 실제 암호화 왕복은 A-04b로 분리. API 키 실호출은 범위 외(크레딧 미사용 방침), 설정 전환은 오프라인 검증 | P0 | 1~2 | — |
 | A-04b | **(완료)** 별도 후속 진단: 추론 항목 실제 왕복, 성적 6개 고정 fixture·재수강/포기 제외·평점 절사, 진단 전용 300초·실호출 최대 3회 — **완료(2026-11-19, 실제 암호화 항목 재생·정답 확인)** | 진단 | 후속 | A-04 |
 | A-02a | **(완료)** 툴 레지스트리 16개 (스키마·설명문), 시스템 프롬프트 (3단 원칙·범위 밖 응답·출결/지각 안내 규칙). 서비스는 계약 기반 가짜 구현에 연결 | P0 | 2 | A-01 |
-| A-02b | 툴 16개를 실제 서비스 함수에 연결, 툴 결과 형식을 서비스 반환 구조에 맞춤, ContextProvider 구현(`backend/agent/runtime_context.py`, B-05 사용) | P0 | 3 | A-02a, S-* |
+| A-02b | **(완료)** 툴 16개 실제 서비스 함수에 연결, 툴 결과 형식을 서비스 반환 구조에 맞춤, ContextProvider 구현(`backend/agent/runtime_context.py`, B-05 사용) | P0 | 3 | A-02a, S-* |
 | A-03 | **(완료)** 오류 처리 (GPT 장애, 잘못된 툴 호출, 루프 초과), JSONL 로그 | P1 | 4 | A-01 |
 
 **A-04 완료 범위:** [SPEC 2.1](SPEC.md#21-llm-연결-방식)과 [완료 판정](../specs/001-llm-adapter/completion-review.md)을 따른다. 원격 확인·공개·배포는 이번 인수에서 제외하며 로컬 비밀 제외만 검증했다. 공개 백엔드 조건 충족은 별도 배포 전제다. 기존 실호출 기록은 당시 옵션에 대한 증거이고, `parallel_tool_calls:false` 누락 보완 후 계약은 오프라인으로 검증한다. A-04b의 3회 소진 기록을 유지하고 추가 실호출은 하지 않는다.
