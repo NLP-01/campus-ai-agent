@@ -55,7 +55,7 @@ export const MENU: MenuSection[] = [
     key: 'library', label: '학술정보관', subtitle: 'Library',
     groups: [{ label: '좌석발급', items: [{ label: '좌석발급', path: '/seats' }] }],
   },
-  { key: 'competency', label: '학생역량개발', subtitle: 'Competency', groups: [] },
+  { key: 'competency', label: '학생역량개발시스템', subtitle: 'Competency Platform', groups: [] },
 ]
 
 // 상단 바 경로 표시(예: "학술정보관 > 좌석발급")에 쓴다.

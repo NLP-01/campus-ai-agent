@@ -49,7 +49,7 @@ export default function LoginPage() {
         </section>
       </div>
       <Link to="/admin" className="admin-link">admin</Link>
-      <footer className="login-footer">© 가상대학교 학사 행정 AI 에이전트 데모</footer>
+      <footer className="login-footer">© XX대학교 학사 행정 AI 에이전트 데모</footer>
     </div>
   )
 }

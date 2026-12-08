@@ -3,7 +3,7 @@ export default function Brand({ large = false }: { large?: boolean }) {
   return (
     <span className={`brand${large ? ' brand-large' : ''}`}>
       <span className="brand-mark" aria-hidden="true" />
-      <span className="brand-name">가상대학교</span>
+      <span className="brand-name">XX대학교</span>
       <span className="brand-divider" aria-hidden="true">|</span>
       <span className="brand-portal">포털</span>
     </span>

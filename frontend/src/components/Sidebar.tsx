@@ -32,9 +32,13 @@ export default function Sidebar({ onUnsupported }: Props) {
         {MENU.map((s) => {
           const RailIcon = RAIL_ICONS[s.key]
           return (
-            <button key={s.key} type="button" title={s.label}
+            <button key={s.key} type="button" aria-label={s.label}
               className={`rail-button${s.key === sectionKey ? ' is-active' : ''}`} onClick={() => pickSection(s)}>
-              <RailIcon />
+              <span className="rail-icon"><RailIcon /></span>
+              <span className="rail-label">
+                <strong>{s.label}</strong>
+                <small>{s.subtitle}</small>
+              </span>
             </button>
           )
         })}
