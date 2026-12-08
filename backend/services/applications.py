@@ -12,8 +12,10 @@ from sqlalchemy import Connection, text
 
 from backend import rules
 from backend.rules.academic import REQUESTED_SEMESTERS, first_failure
-from backend.services.contracts import (AcademicApplicationType, CancelKind, ErrorCode, ServiceContext, ServiceError,
-                                        TermId, TermTransition, WriteResult)
+from backend.services import seats
+from backend.services.contracts import (AcademicApplicationType, CancelKind, ErrorCode, MyApplications, ServiceContext,
+                                        ServiceError, TermId, TermTransition, WriteResult)
+from backend.services.students import _get_student
 
 TYPE_LABEL = {("LEAVE", "GENERAL"): "일반휴학", ("LEAVE", "RE_LEAVE"): "재휴학", ("RETURN", None): "복학"}
 
@@ -67,6 +69,43 @@ def cancel(conn: Connection, ctx: ServiceContext, kind: CancelKind, application_
     label = TYPE_LABEL[(row.application_type, row.leave_kind)]
     return {"type": "application_cancel", "id": application_id, "status": "CANCELLED",
             "message": f"{row.target_term_id}학기 {label} 신청을 취소했습니다."}
+
+
+def list_mine(conn: Connection, ctx: ServiceContext) -> MyApplications:
+    """`get_my_applications` / GET /api/me/applications (P-01, API_SPEC 4.6): the session student's
+    scholarship and leave/return applications, newest first, and the active seat.
+
+    `cancellable` is the cancel pre-check (`rules.check_cancel`) passing, so the menu and the
+    `cancel_application` tool always agree.
+    """
+    _get_student(conn, ctx)
+    scholarship_rows = conn.execute(
+        text("SELECT a.application_id, s.name, a.status, a.applied_at FROM scholarship_applications AS a"
+             " JOIN scholarships AS s ON s.scholarship_id = a.scholarship_id"
+             " WHERE a.student_id = :student_id ORDER BY a.applied_at DESC, a.application_id DESC"),
+        {"student_id": ctx.student_id},
+    ).all()
+    academic_rows = conn.execute(
+        text("SELECT application_id, application_type, target_term_id, leave_kind, requested_semesters, status,"
+             " applied_at, applied_to_status_at FROM academic_applications WHERE student_id = :student_id"
+             " ORDER BY applied_at DESC, application_id DESC"),
+        {"student_id": ctx.student_id},
+    ).all()
+    return {
+        "scholarship_applications": [
+            {"application_id": row.application_id, "scholarship_name": row.name, "status": row.status,
+             "applied_at": _utc_iso(row.applied_at),
+             "cancellable": rules.check_cancel(conn, ctx, "SCHOLARSHIP", row.application_id) is None}
+            for row in scholarship_rows],
+        "academic_applications": [
+            {"application_id": row.application_id, "type": row.application_type,
+             "target_term_id": row.target_term_id, "leave_kind": row.leave_kind,
+             "requested_semesters": row.requested_semesters, "status": row.status,
+             "applied_to_status_at": _utc_iso(row.applied_to_status_at),
+             "cancellable": rules.check_cancel(conn, ctx, "ACADEMIC", row.application_id) is None}
+            for row in academic_rows],
+        "active_seat": seats.get_active(conn, ctx),
+    }
 
 
 def _counted_through(conn: Connection) -> str:

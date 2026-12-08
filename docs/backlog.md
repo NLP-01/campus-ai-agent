@@ -77,7 +77,7 @@
 
 | ID | 항목 | 우선순위 | 주차 | 선행              |
 |---|---|---|---|-----------------|
-| P-01 | 데모 로그인·세션(로그인 목록 `scenario`는 `backend/db/seed_data.py` 시드 상수, API_SPEC 3장), 메뉴용 조회 API 13개, `applications.list_mine` 구현 | P0 | 2 | S-*             |
+| P-01 | **(완료)** 데모 로그인·세션(로그인 목록 `scenario`는 `backend/db/seed_data.py` 시드 상수, API_SPEC 3장), 메뉴용 조회 API 13개, `applications.list_mine` 구현 | P0 | 2 | S-*             |
 | P-02 | 채팅 API, 승인 API (응답 형식, `invalidate` 필드), 시연용 프론트 빌드 결과물 정적 서빙(API_SPEC 10장) | P0 | 3 | A-01, G-02      |
 | P-03 | **(완료)** Mock 승인·관리 API (지도교수·학과장 역할 승인/반려, `demo_date` 변경, 열람실 운영일 예외·운영 검사 토글, 리셋 — B-02의 DB 리셋에 `demo_date` 기본값 복원을 더함) | P1 | 3 | S-04, B-02, B-05 |
 
