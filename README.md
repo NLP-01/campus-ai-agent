@@ -15,7 +15,7 @@
 
 ## 설치
 
-Python 3.14가 필요하다. 아래 명령은 모두 저장소 루트에서 실행한다.
+Python 3.14와 Node.js 24(LTS)가 필요하다. 따로 적지 않은 명령은 저장소 루트에서 실행한다.
 
 ### 1. 저장소 받기
 
@@ -92,6 +92,36 @@ macOS / Linux:
 
 GPT 실호출 테스트는 기본 실행에 포함되지 않는다(각자 ChatGPT 사용량 차감).
 
+### 6. 프론트엔드
+
+`frontend/`는 React + Vite + TypeScript다. Node.js 24 LTS를 설치하고 버전을 확인한다(`frontend/.nvmrc`).
+
+```bash
+node --version
+```
+
+의존성 설치는 처음 한 번, `package.json`이 바뀌었을 때 다시 실행한다.
+
+```bash
+cd frontend
+npm ci
+```
+
+개발 서버를 실행하고 `http://localhost:5173`을 연다. `/api` 요청은 FastAPI(`localhost:8000`)로 프록시된다(API_SPEC 10장).
+
+```bash
+npm run dev
+```
+
+빌드와 검사:
+
+```bash
+npm run build
+npm run lint
+```
+
+빌드 결과물(`frontend/dist/`)과 `node_modules/`는 커밋하지 않는다.
+
 ## 작업 방식
 
 브랜치, 선행 항목 확인, 커밋, PR 규칙은 `AGENTS.md`를 따른다.
@@ -100,3 +130,4 @@ GPT 실호출 테스트는 기본 실행에 포함되지 않는다(각자 ChatGP
 
 - `.env`와 ChatGPT 토큰 파일(`.local/`)은 공유하거나 커밋하지 않는다.
 - DB 파일(`*.db`)과 `logs/`도 커밋하지 않는다.
+- 프론트 빌드 결과물(`frontend/dist/`)과 `node_modules/`도 커밋하지 않는다.
