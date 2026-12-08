@@ -25,7 +25,7 @@ export const dashboard: Dashboard = {
     { course_id: 7, course_name: '인공지능개론', professor_name: '가상교수7' },
     { course_id: 9, course_name: '인공지능프로그래밍', professor_name: '가상교수8' },
     { course_id: 10, course_name: '자연어처리', professor_name: '가상교수9' },
-    { course_id: 15, course_name: '기계학습', professor_name: '가상교수9' },
+    { course_id: 15, course_name: '머신러닝', professor_name: '가상교수9' },
     { course_id: 14, course_name: '소프트웨어공학', professor_name: '가상교수11' },
     { course_id: 16, course_name: '웹프로그래밍', professor_name: '가상교수12' },
   ],
