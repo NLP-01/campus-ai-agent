@@ -211,7 +211,7 @@ class GradeCourse(TypedDict):
 class TermGrades(TypedDict):
     term_id: TermId
     courses: list[GradeCourse]
-    gpa: float  # truncated below the 3rd decimal (grade.json GPA-TRUNCATE)
+    gpa: float | None  # truncated below the 3rd decimal (grade.json GPA-TRUNCATE); None with no finalized credits
     attempted_credits: int
     earned_credits: int
     has_ongoing: bool
@@ -220,7 +220,7 @@ class TermGrades(TypedDict):
 
 
 class CumulativeGrades(TypedDict):
-    gpa: float
+    gpa: float | None  # None with no finalized credits
     earned_credits: int
 
 
