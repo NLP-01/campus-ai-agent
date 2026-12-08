@@ -19,7 +19,7 @@ export default function ScholarshipsPage() {
       <BasisCard basis={data.basis} />
       <section className="card">
         <h2 className="card-title">장학금 자격 판정 <span className="card-sub">· {data.basis.target_term_id} 대상</span></h2>
-        <p className="help">행을 누르면 검사 항목과 근거 조항을 볼 수 있습니다. 장학 신청은 AI 도우미에서 할 수 있습니다.</p>
+        <p className="help">행을 누르면 검사 항목과 근거 규정을 볼 수 있습니다. 장학 신청은 AI 도우미에서 할 수 있습니다.</p>
         <table className="data-table">
           <thead><tr><th>장학금</th><th>판정</th><th>신청 방법</th><th>내용</th></tr></thead>
           <tbody>

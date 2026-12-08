@@ -176,9 +176,8 @@
   background: #fafbfd;
 }
 
-.check-table code {
-  font-size: 12px;
-  color: var(--navy-700);
+.check-table .result {
+  white-space: nowrap;
 }
 
 .check-table .source {

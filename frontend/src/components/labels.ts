@@ -47,11 +47,3 @@ export const LEAVE_KIND_LABEL = { GENERAL: '일반휴학', RE_LEAVE: '재휴학'
 export function formatDateTime(iso: string | null): string {
   return iso ? new Date(iso).toLocaleString('ko-KR', { dateStyle: 'medium', timeStyle: 'short' }) : '-'
 }
-
-// 판정 근거의 required/actual 값은 숫자·문자열·목록 등 여러 모양이라 글자로 바꿔 보여 준다.
-export function formatValue(value: unknown): string {
-  if (value === null || value === undefined) return '-'
-  if (Array.isArray(value)) return value.map(formatValue).join(', ')
-  if (typeof value === 'object') return JSON.stringify(value)
-  return String(value)
-}
