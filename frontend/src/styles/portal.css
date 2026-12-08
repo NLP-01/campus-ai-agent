@@ -71,7 +71,7 @@ a {
 
 .portal {
   display: grid;
-  grid-template-columns: var(--rail-w) 1fr;
+  grid-template-columns: calc(var(--rail-w) + var(--menu-w)) 1fr;
   grid-template-rows: var(--topbar-h) 1fr;
   min-height: 100vh;
 }
@@ -146,16 +146,15 @@ a {
 /* ---------------------------------------------------------------- sidebar */
 
 .sidebar {
-  z-index: 6;
-  background: var(--navy-900);
+  display: flex;
+  background: var(--navy-800);
   color: #e8edf5;
   position: sticky;
   top: var(--topbar-h);
   height: calc(100vh - var(--topbar-h));
 }
 
-/* 아이콘 줄: 평소에는 아이콘만, 마우스를 올리면 오른쪽으로 펼쳐져 구역 이름이 보인다(본문 위에 겹침).
-   메뉴 목록이 열려 있을 때는 펼치지 않는다. */
+/* 아이콘 줄: 평소에는 아이콘만, 마우스를 올리면 오른쪽으로 펼쳐져 구역 이름이 보인다(메뉴 목록 위에 겹침). */
 .sidebar-rail {
   position: absolute;
   top: 0;
@@ -170,8 +169,8 @@ a {
   transition: width 0.25s ease, box-shadow 0.25s ease;
 }
 
-.sidebar:not(.is-panel-open) .sidebar-rail:hover,
-.sidebar:not(.is-panel-open) .sidebar-rail:has(:focus-visible) {
+.sidebar-rail:hover,
+.sidebar-rail:has(:focus-visible) {
   width: calc(var(--rail-w) + var(--menu-w));
   box-shadow: 4px 0 16px rgba(0, 0, 0, 0.25);
 }
@@ -221,34 +220,16 @@ a {
   font-size: 13px;
 }
 
-.sidebar:not(.is-panel-open) .sidebar-rail:hover .rail-label,
-.sidebar:not(.is-panel-open) .sidebar-rail:has(:focus-visible) .rail-label {
+.sidebar-rail:hover .rail-label,
+.sidebar-rail:has(:focus-visible) .rail-label {
   opacity: 1;
 }
 
-/* 메뉴 목록: 구역을 누르면 아이콘 줄 옆으로 미끄러져 나온다(본문 위에 겹침). */
 .sidebar-menu {
-  position: absolute;
-  top: 0;
-  bottom: 0;
-  left: var(--rail-w);
-  z-index: 4;
-  width: var(--menu-w);
+  flex: 1;
+  margin-left: var(--rail-w);
   overflow-y: auto;
   padding-top: 14px;
-  background: var(--navy-800);
-  box-shadow: 4px 0 16px rgba(0, 0, 0, 0.25);
-  opacity: 0;
-  visibility: hidden;
-  transform: translateX(-24px);
-  transition: transform 0.25s ease, opacity 0.25s ease, visibility 0s linear 0.25s;
-}
-
-.sidebar.is-panel-open .sidebar-menu {
-  opacity: 1;
-  visibility: visible;
-  transform: none;
-  transition: transform 0.25s ease, opacity 0.25s ease;
 }
 
 .sidebar-search {
