@@ -56,3 +56,6 @@ tomlkit==0.15.3
 torch==2.15.0
 transformers==5.26.0
 typer==0.29.3
+fastapi==0.165.2
+opentelemetry-api==1.46.1
+starlette==1.10.0
