@@ -60,12 +60,12 @@ def check_owner(owner):
 class RuntimeContext:
     base_instructions: str = field(repr=False)
     demo_date: str
-    current_term_id: str
-    next_term_id: str
+    current_term_id: str | None  # None between terms (API_SPEC 4장 GET /api/terms)
+    next_term_id: str | None  # None after the last seeded term starts
 
     def __post_init__(self):
-        require(all(nonempty(v) for v in (self.base_instructions, self.demo_date,
-                                          self.current_term_id, self.next_term_id)))
+        require(nonempty(self.base_instructions) and nonempty(self.demo_date))
+        require(all(v is None or nonempty(v) for v in (self.current_term_id, self.next_term_id)))
         try:
             require(date.fromisoformat(self.demo_date).isoformat() == self.demo_date)
         except ValueError:

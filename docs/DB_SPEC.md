@@ -1,7 +1,8 @@
 # 자연어 기반 학사 행정 AI 에이전트 — Mock DB 설계안
 
-> **버전:** DB v1.6 (2026-11-23)  
+> **버전:** DB v1.7 (2026-12-08)  
 > **관련 설계:** `SPEC.md` (아키텍처: GPT + NLP 검색 + 승인 게이트) · `API_SPEC.md` (REST API·서비스 계약)  
+> **v1.7 변경:** 3.2에 `registered_semesters` 중복 증가 방지 기준(`PRAGMA user_version`) 명시, 좌석 예시 ID를 시드 값으로 수정.  
 > **v1.6 변경:** 7장에 데모 설정 저장 방식 명시(`DEMO_DATE_DEFAULT` 기본값, `var/demo_settings.json`에 `demo_date`·`seat_operation_check` 저장, 리셋 시 삭제), 관련 설계 참조를 `SPEC.md`·`API_SPEC.md`로 정리.  
 > **v1.5 변경:** 교차 검증 반영. 장학금 16종을 규칙 JSON과 1:1로 시드(대상 2027-1), 학생별 기준학기·`target_semester_no`·`PENDING_GRADES` 판정 정의, 정규학기 8학기 공통 조건, 복학 예정자 장학 판정, 재휴학은 정규 신청기간만, 휴학생 시드에 반영된 휴학 신청 기록 필수, 열람실 운영일 예외 테이블 `library_operation_days` 추가(13개), 시나리오·테스트 갱신.  
 > **v1.4 변경:** 성적·장학·출결·열람실 도메인 보강. `students`에 등록 학기 수·소득구간(가상), `enrollments`에 재수강 표시·평점 제외 사유·데모용 예정 성적, `academic_terms`에 성적발표일, `scholarships`에 신청 방법 추가. 평점 소수 셋째 자리 절사, 학사경고 예외, 장학 시나리오를 신청형(면학A장학금)으로 교체, 좌석 이용 자격(재학·휴학생)·운영시간 반영.  
@@ -132,7 +133,7 @@ erDiagram
   - `LEAVE`(`GENERAL`) → `ON_LEAVE`, `leave_semesters_used += 1`, `consecutive_leave_semesters = 1`
   - `LEAVE`(`RE_LEAVE`) → `ON_LEAVE` 유지, `leave_semesters_used += 1`, `consecutive_leave_semesters += 1`
   - `RETURN` → `ENROLLED`, `consecutive_leave_semesters = 0`
-- 같은 함수가 **성적 확정**도 처리한다: `demo_date`가 학기의 `grade_release_date` 이상이 되면 그 학기 `ONGOING` 수강 기록 중 `pending_grade_code`가 있는 것을 `FINALIZED`로 바꾸고 `grade_code`에 옮긴다. 학기 전환 시 `registered_semesters`도 1 늘린다(재학 상태로 새 학기를 시작한 학생만).
+- 같은 함수가 **성적 확정**도 처리한다: `demo_date`가 학기의 `grade_release_date` 이상이 되면 그 학기 `ONGOING` 수강 기록 중 `pending_grade_code`가 있는 것을 `FINALIZED`로 바꾸고 `grade_code`에 옮긴다. 학기 전환 시 `registered_semesters`도 1 늘린다(재학 상태로 새 학기를 시작한 학생만). 같은 학기를 두 번 세지 않도록 마지막으로 센 학기의 시작일(`YYYYMMDD` 정수)을 SQLite `PRAGMA user_version`에 기록한다. 이 값은 트랜잭션과 함께 롤백되고, 리셋(DB 재생성) 시 0이 된다. 0이면 시드 기준(강의 기록이 있는 마지막 학기까지 센 상태)으로 본다.
 - 반영 여부를 다시 계산하지 않도록 `academic_applications.applied_to_status_at`에 반영 시각을 기록한다.
 - `apply_term_transitions()`는 Mock 승인 패널의 `demo_date` 변경 시와 **승인 직후**에 호출되며 멱등이다(이미 반영된 신청은 건너뜀). 따라서 이미 시작된 학기를 대상으로 한 휴학은 승인 즉시 반영된다.
 
@@ -555,7 +556,7 @@ sequenceDiagram
     participant D as SQLite
     U->>S: "8층 도서관 창가 자리 신청해 줘"
     S->>A: 대화 + Tool 스키마
-    A-->>S: assign_seat(seat_id=193) 호출 요청 (call_id)
+    A-->>S: assign_seat(seat_id=8) 호출 요청 (call_id)
     S->>D: 세션 학생 데이터·좌석·규칙 사전 검사
     S->>D: action_drafts(PREPARED, call_id) 저장
     S-->>U: 승인 카드 "193번으로 신청할까요?" [네] [아니요]
