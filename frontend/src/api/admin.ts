@@ -1,12 +1,12 @@
 // Mock 승인 패널이 쓰는 관리 API(API_SPEC 7장). 토큰은 코드에 두지 않고 패널에서 입력받아
 // sessionStorage에 둔 뒤 요청마다 X-Admin-Token 헤더로 보낸다.
-// 백엔드 서버를 띄울 수 있게 되면(P-01) USE_MOCK을 false로 바꾼다.
+// 관리 API(P-03)는 이미 있으므로 실제 API를 쓴다. USE_MOCK=true면 백엔드 없이 화면만 확인할 수 있다.
 import { ApiError, apiFetch } from './client'
 import type {
   AdminApplication, ApplicationStatus, DecideResponse, DemoDateResponse, LibraryDay, OperationMode, ResetResponse,
 } from './types'
 
-const USE_MOCK = true
+const USE_MOCK = false
 const TOKEN_KEY = 'admin_token'
 
 export const adminToken = {

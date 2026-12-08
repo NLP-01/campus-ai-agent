@@ -96,12 +96,16 @@ function TokenForm({ failed, onSaved }: { failed: boolean; onSaved: () => void }
 }
 
 // 각 구역은 같은 실행 함수(run)로 요청하고, 결과·에러를 자기 카드 아래에 글자로 보여 준다.
-function useSection(onForbidden: () => void): [Notice, Run, boolean] {
+// 성공 문구는 가장 최근에 조작한 구역에만 남긴다(리셋 뒤에 이전 날짜 변경 문구가 남지 않게).
+function useSection({ name, onForbidden, active, onAct }: SectionBase): [Notice, Run, boolean] {
   const [notice, setNotice] = useState<Notice>(null)
   const [busy, setBusy] = useState(false)
   const run: Run = useCallback(async (action, load = false) => {
     setBusy(true)
-    if (!load) setNotice(null)
+    if (!load) {
+      setNotice(null)
+      onAct(name)
+    }
     try {
       const message = await action()
       if (message) setNotice({ kind: 'ok', text: message })
@@ -111,8 +115,9 @@ function useSection(onForbidden: () => void): [Notice, Run, boolean] {
     } finally {
       setBusy(false)
     }
-  }, [onForbidden])
-  return [notice, run, busy]
+  }, [name, onForbidden, onAct])
+  const visible = notice?.kind === 'error' || active === name ? notice : null
+  return [visible, run, busy]
 }
 
 function NoticeLine({ notice }: { notice: Notice }) {
@@ -124,25 +129,33 @@ function AdminSections({ onForbidden }: { onForbidden: () => void }) {
   // 승인·날짜 변경·리셋은 다른 구역의 값도 바꾸므로, 그때마다 모든 구역을 다시 읽게 한다.
   const [version, setVersion] = useState(0)
   const refresh = useCallback(() => setVersion((v) => v + 1), [])
+  const [active, setActive] = useState<string | null>(null)
+  const common = { version, onForbidden, onChanged: refresh, active, onAct: setActive }
 
   return (
     <>
-      <ApplicationsSection version={version} onForbidden={onForbidden} onChanged={refresh} />
-      <DemoDateSection version={version} onForbidden={onForbidden} onChanged={refresh} />
-      <LibrarySection version={version} onForbidden={onForbidden} onChanged={refresh} />
-      <ResetSection version={version} onForbidden={onForbidden} onChanged={refresh} />
+      <ApplicationsSection name="applications" {...common} />
+      <DemoDateSection name="demo-date" {...common} />
+      <LibrarySection name="library" {...common} />
+      <ResetSection name="reset" {...common} />
     </>
   )
 }
 
-interface SectionProps {
-  version: number
+interface SectionBase {
+  name: string
   onForbidden: () => void
+  active: string | null
+  onAct: (name: string) => void
+}
+
+interface SectionProps extends SectionBase {
+  version: number
   onChanged: () => void
 }
 
-function ApplicationsSection({ version, onForbidden, onChanged }: SectionProps) {
-  const [notice, run, busy] = useSection(onForbidden)
+function ApplicationsSection({ version, onChanged, ...base }: SectionProps) {
+  const [notice, run, busy] = useSection(base)
   const [showAll, setShowAll] = useState(false)
   const [rows, setRows] = useState<AdminApplication[] | null>(null)
 
@@ -207,8 +220,8 @@ function ApplicationsSection({ version, onForbidden, onChanged }: SectionProps) 
   )
 }
 
-function DemoDateSection({ version, onForbidden, onChanged }: SectionProps) {
-  const [notice, run, busy] = useSection(onForbidden)
+function DemoDateSection({ version, onChanged, ...base }: SectionProps) {
+  const [notice, run, busy] = useSection(base)
   const [current, setCurrent] = useState<string | null>(null)
   const [next, setNext] = useState('')
 
@@ -243,8 +256,8 @@ function DemoDateSection({ version, onForbidden, onChanged }: SectionProps) {
   )
 }
 
-function LibrarySection({ version, onForbidden }: SectionProps) {
-  const [notice, run, busy] = useSection(onForbidden)
+function LibrarySection({ version, ...base }: SectionProps) {
+  const [notice, run, busy] = useSection(base)
   const [enabled, setEnabled] = useState<boolean | null>(null)
   const [days, setDays] = useState<LibraryDay[] | null>(null)
   const [form, setForm] = useState<{ date: string; mode: OperationMode; note: string }>({ date: '', mode: 'OPEN_24H', note: '' })
@@ -333,8 +346,8 @@ function LibrarySection({ version, onForbidden }: SectionProps) {
   )
 }
 
-function ResetSection({ onForbidden, onChanged }: SectionProps) {
-  const [notice, run, busy] = useSection(onForbidden)
+function ResetSection({ onChanged, ...base }: SectionProps) {
+  const [notice, run, busy] = useSection(base)
 
   function reset() {
     if (!window.confirm('DB를 시드 상태로 되돌리고 데모 날짜·대화 기록을 초기화합니다. 계속할까요?')) return
