@@ -63,6 +63,26 @@ STUDENTS = [
     (15, "20220215", "가상학생O", _SW, "2022-2", "NEW", "2022-2", "ENROLLED", 9, "Q4", 0, 0),
 ]
 
+# Login-screen description per student (API_SPEC 3장 `scenario`). Display only: not a DB column, and no
+# service or judgement reads it.
+SCENARIOS = {
+    1: "성적 우수 · 다음 학기 휴학 신청",
+    2: "학사경고 예정",
+    3: "휴학 중 · 복학 신청",
+    4: "휴학 신청 접수 대기 중",
+    5: "열람실 좌석 사용 중",
+    6: "인공지능개론 출결 조회",
+    7: "8층 창가 좌석 발급",
+    8: "2026-2 신입생",
+    9: "군입대 휴학 문의",
+    10: "2026-2 편입생",
+    11: "연속 4학기 휴학 중",
+    12: "기초생활수급 · 면학A장학금 신청",
+    13: "재수강 (데이터베이스)",
+    14: "8학기 등록 중",
+    15: "9학기 이상 · 저학점 등록",
+}
+
 # ---------------------------------------------------------------- 강의 (18, 전부 3학점)
 COURSE_COLUMNS = ("course_id", "term_id", "course_code", "section", "course_name",
                   "professor_name", "credits", "schedule_text")
