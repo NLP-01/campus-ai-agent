@@ -1,6 +1,6 @@
 """FastAPI app and router wiring (API_SPEC 10장).
 
-Run: `.venv/bin/python -m uvicorn backend.main:app` (uvicorn is not a project dependency yet).
+Run: `.venv/bin/python -m uvicorn backend.main:app`.
 Routers so far: admin (P-03), demo·me·scholarships·study_rooms (P-01). P-02 adds chat·actions.
 """
 from __future__ import annotations

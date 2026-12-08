@@ -9,3 +9,4 @@ torch==2.15.0
 SQLAlchemy>=2.0.44,<2.1
 fastapi>=0.165,<0.166
 itsdangerous>=2.2,<3
+uvicorn>=0.56,<0.57

@@ -1,4 +1,4 @@
-// 아직 만들지 않은 화면의 자리. 메뉴 화면은 F-02, 채팅은 F-03에서 채운다.
+// 아직 만들지 않은 화면의 자리. 채팅은 F-03에서 채운다.
 export default function PlaceholderPage({ title, backlog }: { title: string; backlog: string }) {
   return (
     <section className="placeholder">

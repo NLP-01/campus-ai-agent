@@ -89,3 +89,174 @@ export interface ResetResponse {
   demo_date: string
   seat_operation_check: boolean
 }
+
+// ---------------------------------------------------------------- API_SPEC 4장 메뉴 조회 (F-02)
+
+export type EligibilityStatus = 'ELIGIBLE' | 'NEEDS_VERIFICATION' | 'PENDING_GRADES' | 'NOT_ELIGIBLE'
+export type ApplicationMethod = 'AUTO_SELECTION' | 'PORTAL' | 'EMAIL' | 'NOTICE'
+export type AttendanceStatus = 'PRESENT' | 'LATE' | 'ABSENT' | 'EXCUSED'
+export type SeatState = 'AVAILABLE' | 'IN_USE' | 'DISABLED' | 'MINE'
+
+export interface TermSummary {
+  term_id: string
+  label: string
+}
+
+export interface TermsResponse {
+  terms: TermSummary[]
+  current_term_id: string | null
+  next_term_id: string | null
+}
+
+export interface GradeCourse {
+  course_id: number
+  course_name: string
+  credits: number
+  grade_status: 'ONGOING' | 'FINALIZED'
+  grade_code: string | null
+  is_retake: boolean
+  gpa_excluded_reason: 'RETAKEN' | 'FORFEITED' | null
+}
+
+export interface TermGrades {
+  term_id: string
+  courses: GradeCourse[]
+  gpa: number | null
+  attempted_credits: number
+  earned_credits: number
+  has_ongoing: boolean
+  academic_warning: boolean
+  grade_release_date: string
+}
+
+export interface GradesResponse {
+  terms: TermGrades[]
+  cumulative: { gpa: number | null; earned_credits: number }
+}
+
+export interface CourseRef {
+  course_id: number
+  term_id: string
+  course_code: string
+  course_name: string
+  section: string
+}
+
+export interface AttendanceResponse {
+  course: CourseRef
+  summary: Record<AttendanceStatus, number>
+  records: { session_date: string; session_no: number; status: AttendanceStatus }[]
+  note: string
+}
+
+export interface Check {
+  rule: string
+  required: unknown
+  actual: unknown
+  passed: boolean | null
+  source: string[]
+}
+
+export interface ScholarshipBasis {
+  target_term_id: string
+  target_semester_no: number
+  term_id: string | null
+  finalized: boolean
+  grade_release_date: string | null
+  gpa?: number
+  earned_credits?: number
+  target_term_status?: AcademicStatus
+  income_bracket?: string | null
+}
+
+export interface ScholarshipEligibility {
+  scholarship_id: number
+  name: string
+  rule_id: string
+  application_method: ApplicationMethod
+  apply_supported: boolean
+  status: EligibilityStatus
+  basis: ScholarshipBasis
+  checks: Check[]
+  extra_requirements: string[]
+  notes: string[]
+  selection?: string[]
+}
+
+export interface ScholarshipResultItem {
+  scholarship_id: number
+  rule_id: string
+  name: string
+  status: EligibilityStatus
+  application_method: ApplicationMethod
+  apply_supported: boolean
+  source: string[]
+  summary?: string
+  selection?: string[]
+  extra_requirements?: string[]
+  failed?: string[]
+}
+
+export interface AllScholarshipEligibility {
+  basis: ScholarshipBasis
+  results: ScholarshipResultItem[]
+  apply_candidates: number[]
+}
+
+export interface ScholarshipSummary {
+  scholarship_id: number
+  name: string
+  target_term_id: string
+  application_method: ApplicationMethod
+  apply_supported: boolean
+  application_start: string | null
+  application_end: string | null
+}
+
+export interface AcademicEligibility {
+  type: 'LEAVE' | 'RETURN'
+  leave_kind?: 'GENERAL' | 'RE_LEAVE'
+  target_term_id: string
+  eligible: boolean
+  checks: Check[]
+}
+
+export interface ActiveSeat {
+  room_name: string
+  seat_no: string
+  assigned_at: string
+}
+
+export interface MyApplications {
+  scholarship_applications: {
+    application_id: number
+    scholarship_name: string
+    status: ApplicationStatus
+    applied_at: string
+    cancellable: boolean
+  }[]
+  academic_applications: {
+    application_id: number
+    type: 'LEAVE' | 'RETURN'
+    target_term_id: string
+    leave_kind: 'GENERAL' | 'RE_LEAVE' | null
+    requested_semesters: number | null
+    status: ApplicationStatus
+    applied_to_status_at: string | null
+    cancellable: boolean
+  }[]
+  active_seat: ActiveSeat | null
+}
+
+export interface RoomRef {
+  room_id: number
+  name: string
+  location: string
+}
+
+export interface RoomSeats {
+  room: RoomRef
+  seats: { seat_id: number; seat_no: string; is_window: boolean; has_outlet: boolean; state: SeatState }[]
+  counts: { total: number; available: number; in_use: number; disabled: number }
+  operation: { date: string; mode: OperationMode; hours: string; open_now: boolean }
+}
