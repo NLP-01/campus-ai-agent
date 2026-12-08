@@ -619,7 +619,12 @@ API 상세(엔드포인트, 요청·응답 형식, 에러 코드, 승인 카드 
 
 ```text
 campus-ai-agent/
-├── frontend/                    # React + Vite 포털 (예정, F-01~05). 소스는 공유, 빌드 산출물(dist/)·node_modules/는 git 제외
+├── frontend/                    # React + Vite + TypeScript 포털 (F-01~05), Node 24. 소스는 공유, 빌드 산출물(dist/)·node_modules/는 git 제외
+│   └── src/
+│       ├── pages/               # 메뉴 화면 (F-02), Mock 승인 패널 (F-04)
+│       ├── components/          # 포털 레이아웃, 채팅 패널·승인 카드 (F-01, F-03), 공용 컴포넌트
+│       ├── api/                 # /api 호출과 응답 타입 (API_SPEC)
+│       └── styles/              # 전역·포털 스타일
 ├── backend/
 │   ├── main.py                  # FastAPI 앱, 라우터 연결 (예정)
 │   ├── api/                     # REST 라우터 (예정, P-01~03): API_SPEC 10장 구성
