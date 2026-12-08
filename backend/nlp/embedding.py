@@ -14,7 +14,7 @@ from typing import Any, Protocol, Sequence
 
 import numpy as np
 
-from .corpus import PolicyChunk
+from .corpus import PolicyChunk, validate_category
 
 
 DEFAULT_MODEL_NAME = "intfloat/multilingual-e5-small"
@@ -461,16 +461,22 @@ class EmbeddingIndex:
     def model_revision(self) -> str:
         return self._model_revision
 
-    def search(self, query: str, top_k: int = 5) -> list[EmbeddingResult]:
-        if top_k < 0:
-            raise ValueError("top_k must be non-negative")
+    def search(self, query: str, top_k: int = 5, category: str | None = None) -> list[EmbeddingResult]:
+        if type(top_k) is not int or top_k < 0:
+            raise ValueError("top_k must be a non-negative integer")
+        validate_category(category)
         if top_k == 0 or not query.strip() or not self._chunks:
             return []
         query_vector = _normalize_query(self._encoder.encode_query(query), dimension=self._dimension)
         subchunk_scores = self._vectors @ query_vector
         scores = np.full(len(self._chunks), -np.inf, dtype=np.float32)
         np.maximum.at(scores, self._source_indices, subchunk_scores)
-        order = np.argsort(-scores, kind="stable")[:top_k]
+        eligible = np.asarray(
+            [index for index, chunk in enumerate(self._chunks)
+             if category is None or category in chunk.categories],
+            dtype=np.int64,
+        )
+        order = eligible[np.argsort(-scores[eligible], kind="stable")[:top_k]]
         return [
             EmbeddingResult(self._chunks[int(index)], float(scores[index]), rank)
             for rank, index in enumerate(order, 1)
