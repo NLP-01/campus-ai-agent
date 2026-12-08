@@ -7,12 +7,14 @@ from .hybrid import (
     HybridResult,
     HybridRetriever,
     NoRelevantPolicyError,
+    SearchDebug,
+    SearchDebugDocument,
     reciprocal_rank_fusion,
 )
 from .tokenizer import KiwiTokenizer
 
 __all__ = [
     "BM25Index", "BM25Result", "COSINE_RELEVANCE_THRESHOLD", "HybridResult", "HybridRetriever",
-    "KiwiTokenizer", "NoRelevantPolicyError",
+    "KiwiTokenizer", "NoRelevantPolicyError", "SearchDebug", "SearchDebugDocument",
     "POLICY_CATEGORIES", "PolicyChunk", "load_corpus", "reciprocal_rank_fusion",
 ]

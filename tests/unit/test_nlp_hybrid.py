@@ -177,6 +177,101 @@ def test_search_policy_rejects_empty_query():
     assert error.value.code == "NO_RELEVANT_POLICY"
 
 
+def test_search_debug_reports_scores_ranks_union_and_top_k_membership():
+    p1, p2, p3 = chunk("P-1"), chunk("P-2"), chunk("P-3")
+    bm25 = FakeIndex([Scored(p1, 1, 12.5), Scored(p2, 2, 3.0)])
+    embedding = FakeIndex([
+        Scored(p2, 1, COSINE_RELEVANCE_THRESHOLD),
+        Scored(p3, 2, 0.9),
+    ])
+    retriever = HybridRetriever(bm25, embedding, candidate_k=2)
+
+    debug = retriever.search_debug("질의", category="general", top_k=2)
+
+    assert debug.query == "질의"
+    assert debug.category == "general"
+    assert debug.candidate_k == 2
+    assert debug.top_k == 2
+    assert debug.rrf_k == 60
+    assert debug.maximum_cosine == pytest.approx(0.9)
+    assert debug.relevance_gate_passed is True
+    assert debug.result_count == 2
+    assert debug.no_relevant_policy is False
+    assert debug.bm25_executed is True
+    assert debug.embedding_executed is True
+
+    documents = {document.policy_id: document for document in debug.documents}
+    assert set(documents) == {"P-1", "P-2", "P-3"}
+    assert documents["P-1"].bm25_score == 12.5
+    assert documents["P-1"].bm25_rank == 1
+    assert documents["P-1"].cosine_score is None
+    assert documents["P-1"].embedding_rank is None
+    assert documents["P-1"].rrf_score == pytest.approx(1 / 61)
+    assert documents["P-1"].rrf_rank == 2
+    assert documents["P-1"].included_in_top_k is True
+    assert documents["P-2"].cosine_score == pytest.approx(COSINE_RELEVANCE_THRESHOLD)
+    assert documents["P-2"].embedding_rank == 1
+    assert documents["P-2"].rrf_score == pytest.approx(1 / 62 + 1 / 61)
+    assert documents["P-2"].rrf_rank == 1
+    assert documents["P-3"].bm25_score is None
+    assert documents["P-3"].rrf_rank == 3
+    assert documents["P-3"].included_in_top_k is False
+
+    serialized = debug.to_dict()
+    assert serialized["documents"][0]["rrf_score"] is not None
+    assert serialized["documents"][2]["bm25_score"] is None
+
+
+def test_search_debug_applies_category_candidate_and_top_k_once_per_index():
+    p1 = chunk("P-1", ("leave",))
+    bm25 = FakeIndex([Scored(p1, 1, 2.0)])
+    embedding = FakeIndex([Scored(p1, 1, COSINE_RELEVANCE_THRESHOLD)])
+    retriever = HybridRetriever(bm25, embedding, candidate_k=7)
+
+    debug = retriever.search_debug("휴학", category="leave", top_k=1)
+
+    assert debug.result_count == 1
+    assert bm25.calls == [("휴학", 7, "leave")]
+    assert embedding.calls == [("휴학", 7, "leave")]
+
+
+def test_search_debug_records_relevance_gate_failure_without_running_bm25():
+    p1 = chunk("P-1")
+    bm25 = FakeIndex([Scored(p1, 1, 4.0)])
+    embedding = FakeIndex([Scored(p1, 1, COSINE_RELEVANCE_THRESHOLD - 0.001)])
+    retriever = HybridRetriever(bm25, embedding)
+
+    debug = retriever.search_debug("무관 질의")
+
+    assert debug.maximum_cosine == pytest.approx(COSINE_RELEVANCE_THRESHOLD - 0.001)
+    assert debug.relevance_gate_passed is False
+    assert debug.no_relevant_policy is True
+    assert debug.result_count == 0
+    assert debug.bm25_executed is False
+    assert debug.embedding_executed is True
+    assert len(debug.documents) == 1
+    assert debug.documents[0].cosine_score == pytest.approx(COSINE_RELEVANCE_THRESHOLD - 0.001)
+    assert debug.documents[0].bm25_score is None
+    assert bm25.calls == []
+    assert embedding.calls == [("무관 질의", 20, None)]
+
+
+@pytest.mark.parametrize("query", ["", "   "])
+def test_search_debug_records_empty_query_without_running_searchers(query):
+    bm25 = FakeIndex([])
+    embedding = FakeIndex([])
+    debug = HybridRetriever(bm25, embedding).search_debug(query)
+
+    assert debug.no_relevant_policy is True
+    assert debug.relevance_gate_passed is False
+    assert debug.maximum_cosine is None
+    assert debug.bm25_executed is False
+    assert debug.embedding_executed is False
+    assert debug.documents == ()
+    assert bm25.calls == []
+    assert embedding.calls == []
+
+
 def test_hybrid_constructor_candidate_k_requires_a_positive_integer():
     with pytest.raises(ValueError, match="candidate_k"):
         HybridRetriever(FakeIndex([]), FakeIndex([]), candidate_k=20.0)
