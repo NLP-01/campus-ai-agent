@@ -243,6 +243,7 @@ class GradesService(Protocol):
 
 class CourseRef(TypedDict):
     course_id: int
+    term_id: TermId  # tells apart the same course taken in different terms (retake)
     course_code: str
     course_name: str
     section: str

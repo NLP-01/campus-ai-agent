@@ -59,10 +59,16 @@ def test_signature_matches_contract(module, name):
 def test_my_courses_in_a_term(conn):
     result = courses.get_my_courses(conn, context(F), "2026-2")
     assert result == [
-        {"course_id": 14, "course_code": "CS305", "course_name": "소프트웨어공학", "section": "01"},
-        {"course_id": 16, "course_code": "CS306", "course_name": "웹프로그래밍", "section": "01"},
-        {"course_id": AI_01, "course_code": "AI101", "course_name": "인공지능개론", "section": "01"},
+        {"course_id": 14, "term_id": "2026-2", "course_code": "CS305", "course_name": "소프트웨어공학", "section": "01"},
+        {"course_id": 16, "term_id": "2026-2", "course_code": "CS306", "course_name": "웹프로그래밍", "section": "01"},
+        {"course_id": AI_01, "term_id": "2026-2", "course_code": "AI101", "course_name": "인공지능개론", "section": "01"},
     ]
+
+
+def test_retake_is_told_apart_by_term(conn):
+    # M took 데이터베이스 in 2026-1 and retakes the same course code and section in 2026-2.
+    database = [c for c in courses.get_my_courses(conn, context(M)) if c["course_name"] == "데이터베이스"]
+    assert [(c["course_id"], c["term_id"]) for c in database] == [(DB_2026_1, "2026-1"), (DB_2026_2, "2026-2")]
 
 
 def test_all_terms_oldest_first(conn):
@@ -92,8 +98,8 @@ def test_unknown_term_is_invalid_parameter(conn, term_id):
 
 def test_attendance_summary_and_records(conn):
     result = attendance.get_attendance(conn, context(F), AI_01)
-    assert result["course"] == {"course_id": AI_01, "course_code": "AI101", "course_name": "인공지능개론",
-                                "section": "01"}
+    assert result["course"] == {"course_id": AI_01, "term_id": "2026-2", "course_code": "AI101",
+                                "course_name": "인공지능개론", "section": "01"}
     assert result["summary"] == {"PRESENT": 4, "LATE": 1, "ABSENT": 2, "EXCUSED": 1}
     assert [(r["session_date"], r["session_no"], r["status"]) for r in result["records"][4:]] == [
         ("2026-10-05", 1, "ABSENT"), ("2026-10-12", 1, "LATE"), ("2026-10-12", 2, "ABSENT"),
