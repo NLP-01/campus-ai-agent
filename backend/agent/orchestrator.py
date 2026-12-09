@@ -396,7 +396,7 @@ class AgentEngine:
         await self._refresh_cards(lease)
         self._finish(lease, start, "stopped", action=decision.action)
 
-    async def resume(self, owner, conversation_id, action_id):
+    async def resume(self, owner, conversation_id, action_id, *, confirm=None):
         check_owner(owner)
         if not nonempty(conversation_id) or not nonempty(action_id):
             raise BoundaryError("INVALID_PARAMETER")
@@ -417,7 +417,9 @@ class AgentEngine:
                 raise BoundaryError("NOT_FOUND")
             if self.approval is None:
                 raise RuntimeError()
-            decision = await self._await(lease, self.approval.resolve(owner, cid, action_id))
+            operation = (self.approval.resolve(owner, cid, action_id) if confirm is None else
+                         self.approval.decide(owner, cid, action_id, confirm=confirm))
+            decision = await self._await(lease, operation)
             if isinstance(decision, Held):
                 if not self._matches(decision, pending):
                     raise BoundaryError("INVALID_PARAMETER")
