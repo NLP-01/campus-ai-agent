@@ -10,7 +10,7 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass
 from enum import StrEnum
-from typing import Sequence
+from typing import Sequence, TypedDict
 
 from backend.services import seats as seat_service
 from backend.services.contracts import RoomRef, ServiceContext
@@ -73,6 +73,15 @@ class SeatConditionResult:
             "can_query": self.can_query,
             **({"reason": self.reason} if self.reason is not None else {}),
         }
+
+
+class _ConditionFields(TypedDict):
+    want_window: bool
+    want_outlet: bool
+    window_condition: ConditionKind
+    outlet_condition: ConditionKind
+    condition_status: ConditionResolutionStatus
+    condition_reason: str | None
 
 
 @dataclass(frozen=True)
@@ -296,7 +305,7 @@ def _room_matches(query: str, feature: _RoomFeatures) -> tuple[bool, str]:
     return False, ""
 
 
-def _condition_fields(condition: SeatConditionResult) -> dict[str, object]:
+def _condition_fields(condition: SeatConditionResult) -> _ConditionFields:
     return {
         "want_window": condition.want_window,
         "want_outlet": condition.want_outlet,
