@@ -524,3 +524,14 @@ class AgentEngine:
     async def reset_runtime(self):
         # This is an internal composition-root/startup hook, never a public endpoint.
         return await self._clear("runtime")
+
+
+def create_service_agent(model, engine, root, *, resolver=None, retriever=None):
+    """Compose the service-backed engine for the chat layer."""
+    from .approval_gate import ApprovalGate
+    from .runtime_context import ServiceContextProvider
+    from .tool_registry import service_tool_registry
+
+    tools = service_tool_registry(engine, root, resolver=resolver, retriever=retriever)
+    return AgentEngine(model, tools, ServiceContextProvider(engine, root),
+                       ApprovalGate(engine, root), log_dir=root / "logs")
