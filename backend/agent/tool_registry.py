@@ -149,3 +149,76 @@ class ToolRegistry:
                 or not descriptor.validator(validated_call.arguments)):
             raise BoundaryError("INVALID_PARAMETER")
         return await self._read_handlers[descriptor.name](owner, dict(validated_call.arguments))
+
+
+def service_tool_registry(engine, root, *, resolver=None, retriever=None):
+    """Bind the model-facing reads to the same services used by the portal."""
+    from functools import cache
+    from backend import rules
+    from backend.nlp.bm25 import BM25Index
+    from backend.nlp.corpus import load_corpus
+    from backend.nlp.embedding import EmbeddingIndex
+    from backend.nlp.entity import EntityResolver
+    from backend.nlp.hybrid import HybridRetriever, NoRelevantPolicyError
+    from backend.nlp.tokenizer import KiwiTokenizer
+    from backend.services import applications, attendance, courses, grades, scholarships, seats, students
+    from backend.services.contracts import ServiceError
+    from backend.services.demo_settings import PROJECT_ROOT, create_service_context
+
+    @cache
+    def course_resolver():
+        return resolver if resolver is not None else EntityResolver()
+
+    @cache
+    def policy_retriever():
+        if retriever is not None:
+            return retriever
+        chunks = load_corpus(PROJECT_ROOT / "policies" / "chunks.jsonl")
+        return HybridRetriever(BM25Index(chunks, KiwiTokenizer()),
+                               EmbeddingIndex(chunks, cache_dir=root / "var" / "embeddings"))
+
+    def get_attendance(conn, ctx, course_query=None, course_id=None):
+        if course_id is None:
+            match = course_resolver().resolve_course(conn, ctx, course_query)
+            if match.resolved is None:
+                return ToolResult(match.to_dict(), match.status.value)
+            course_id = match.resolved.entity_id
+        return attendance.get_attendance(conn, ctx, course_id)
+
+    def eligibility(conn, ctx, scholarship_id=None):
+        if scholarship_id is None:
+            return rules.check_all_scholarships(conn, ctx)
+        return rules.check_scholarship(conn, ctx, scholarship_id)
+
+    def bind(function, list_key=None, **defaults):
+        async def read(owner, arguments):
+            ctx = create_service_context(owner.student_id, root=root)
+            try:
+                with engine.connect() as conn:
+                    data = function(conn, ctx, **defaults, **arguments)
+            except ServiceError as exc:
+                return ToolResult({"error": exc.error}, exc.error["code"])
+            if isinstance(data, ToolResult):
+                return data
+            return ToolResult({list_key: data} if list_key else data)
+        return read
+
+    async def search(owner, arguments):
+        try:
+            return ToolResult({"results": policy_retriever().search_policy(**arguments)})
+        except NoRelevantPolicyError as exc:
+            return ToolResult({"error": {"code": exc.code, "message": "관련 학칙 근거가 없습니다."}}, exc.code)
+
+    return ToolRegistry({
+        "get_my_grades": bind(grades.get_grades),
+        "list_scholarships": bind(scholarships.list, "scholarships"),
+        "check_scholarship_eligibility": bind(eligibility),
+        "get_my_academic_status": bind(students.get_profile),
+        "check_academic_application_eligibility": bind(rules.check_academic),
+        "list_study_rooms": bind(seats.list_rooms, "rooms"),
+        "get_available_seats": bind(seats.list_seats, available_only=True),
+        "get_my_courses": bind(courses.get_my_courses, "courses"),
+        "get_my_attendance": bind(get_attendance),
+        "get_my_applications": bind(applications.list_mine),
+        "search_policy": search,
+    })
