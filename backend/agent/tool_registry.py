@@ -108,7 +108,7 @@ _TOOLS = (
           "휴학(LEAVE, 한 학기) 또는 복학(RETURN)을 신청한다. 일반휴학과 재휴학은 서버에서 구분한다.",
           {"type": _ACADEMIC, "target_term_id": _TERM, "reason": _TEXT}, ["type","target_term_id"], approval=True),
     _tool("assign_seat",
-          "선택한 빈 좌석을 발급한다.",
+          "선택한 빈 좌석을 발급한다. 학생당 활성 좌석은 하나뿐이며, 이미 쓰는 좌석이 있으면 먼저 반납해야 한다.",
           {"seat_id": _ID}, ["seat_id"], approval=True),
     _tool("release_seat",
           "본인의 활성 좌석을 반납한다.",

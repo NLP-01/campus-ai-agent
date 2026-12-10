@@ -64,6 +64,9 @@ def test_catalog_validates_model_input_and_separates_writes(agent_parts):
         for schema in catalog.schemas:
             if schema["name"] in writes:
                 assert "버튼 승인" in schema["description"]
+            if schema["name"] == "assign_seat":
+                # 1인 1좌석(SEAT-ONE-PER-STUDENT)은 근거가 DEMO_ASSUMPTION이라 규정 검색에 없다.
+                assert "학생당 활성 좌석은 하나" in schema["description"]
 
         for name, arguments, valid in [
             ("get_my_grades", {}, True),
