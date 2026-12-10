@@ -31,6 +31,18 @@
   line-height: 1;
 }
 
+/* 창을 닫아 둔 사이 도착한 새 답변 (F-05) */
+.chat-fab-dot {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  width: 14px;
+  height: 14px;
+  border: 2px solid #fff;
+  border-radius: 50%;
+  background: #e5484d;
+}
+
 .chat-panel {
   position: fixed;
   right: 28px;
@@ -188,21 +200,33 @@
   font-weight: 700;
 }
 
+/* 실행이 끝난 읽기 툴 묶음 (F-05) */
 .chat-activity {
   align-self: flex-start;
   display: flex;
-  align-items: center;
+  flex-wrap: wrap;
   gap: 6px;
-  color: var(--muted);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.chat-activity li {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 9px 3px 7px;
+  border-radius: 999px;
+  color: #3d5a99;
+  background: #e4ebfa;
   font-size: 12px;
 }
 
-.chat-activity::before {
-  content: '';
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: var(--blue-400);
+.chat-activity li::before {
+  content: '✓';
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--blue-600);
 }
 
 .chat-notice {
@@ -219,14 +243,25 @@
 .chat-typing {
   align-self: flex-start;
   display: flex;
-  gap: 4px;
-  padding: 12px 14px;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 14px;
   border: 1px solid var(--line);
   border-radius: 14px;
   background: var(--card);
 }
 
-.chat-typing span {
+.chat-typing-dots {
+  display: flex;
+  gap: 4px;
+}
+
+.chat-typing-text {
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.chat-typing-dots span {
   width: 6px;
   height: 6px;
   border-radius: 50%;
@@ -234,11 +269,11 @@
   animation: chat-dot 1s infinite ease-in-out;
 }
 
-.chat-typing span:nth-child(2) {
+.chat-typing-dots span:nth-child(2) {
   animation-delay: 0.15s;
 }
 
-.chat-typing span:nth-child(3) {
+.chat-typing-dots span:nth-child(3) {
   animation-delay: 0.3s;
 }
 
@@ -410,4 +445,37 @@
   color: var(--text);
   border: 1px solid var(--line);
   background: var(--card);
+}
+
+/* ---------------------------------------------------------------- 좁은 화면·움직임 줄이기 (F-05) */
+
+@media (max-width: 600px) {
+  .chat-fab {
+    right: 16px;
+    bottom: 16px;
+    width: 54px;
+    height: 54px;
+  }
+
+  .chat-panel {
+    left: 12px;
+    right: 12px;
+    bottom: 82px;
+    width: auto;
+    height: calc(100vh - var(--topbar-h) - 100px);
+    min-height: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .chat-panel,
+  .chat-typing-dots span {
+    animation: none;
+  }
+
+  .chat-fab,
+  .chat-fab:hover {
+    transition: none;
+    transform: none;
+  }
 }
