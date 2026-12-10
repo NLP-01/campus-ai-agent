@@ -23,39 +23,45 @@ NLP 기말 팀 프로젝트입니다. 가상 대학교 포털에 **AI 학사 도
 
 ## 🧑‍💻 Team
 
-<!-- GitHub 아이디, 이름, 역할을 채워 주세요. 아바타는 https://github.com/<아이디>.png 로 표시됩니다. -->
 <table>
   <tr>
     <td align="center" width="160px">
-      <a href="https://github.com/">
-        <img src="https://github.com/github.png" width="80" alt="팀원 1" /><br />
-        <strong>이름</strong><br />
-        <img src="https://img.shields.io/badge/역할-미정-lightgrey?style=flat" alt="역할" />
+      <a href="https://github.com/hwanhee123">
+        <img src="https://github.com/hwanhee123.png" width="80" alt="hwanhee123" /><br />
+        <strong>김환희</strong><br />
+        <img src="https://img.shields.io/badge/Backend-2E8B57?style=flat&amp;logoColor=white" alt="Backend" />
       </a>
     </td>
     <td align="center" width="160px">
-      <a href="https://github.com/">
-        <img src="https://github.com/github.png" width="80" alt="팀원 2" /><br />
-        <strong>이름</strong><br />
-        <img src="https://img.shields.io/badge/역할-미정-lightgrey?style=flat" alt="역할" />
+      <a href="https://github.com/Firebear518">
+        <img src="https://github.com/Firebear518.png" width="80" alt="Firebear518" /><br />
+        <strong>박현준</strong><br />
+        <img src="https://img.shields.io/badge/Agent%20Engine-6A5ACD?style=flat&amp;logoColor=white" alt="Agent Engine" />
       </a>
     </td>
     <td align="center" width="160px">
-      <a href="https://github.com/">
-        <img src="https://github.com/github.png" width="80" alt="팀원 3" /><br />
-        <strong>이름</strong><br />
-        <img src="https://img.shields.io/badge/역할-미정-lightgrey?style=flat" alt="역할" />
+      <a href="https://github.com/ggj0228">
+        <img src="https://github.com/ggj0228.png" width="80" alt="ggj0228" /><br />
+        <strong>이우영</strong><br />
+        <img src="https://img.shields.io/badge/NLP%20Engine-FF9D00?style=flat&amp;logoColor=white" alt="NLP Engine" />
       </a>
     </td>
     <td align="center" width="160px">
-      <a href="https://github.com/">
-        <img src="https://github.com/github.png" width="80" alt="팀원 4" /><br />
-        <strong>이름</strong><br />
-        <img src="https://img.shields.io/badge/역할-미정-lightgrey?style=flat" alt="역할" />
+      <a href="https://github.com/endnjs09">
+        <img src="https://github.com/endnjs09.png" width="80" alt="endnjs09" /><br />
+        <strong>채두원</strong><br />
+        <img src="https://img.shields.io/badge/Architecture%20%C2%B7%20FE-3178C6?style=flat&amp;logoColor=white" alt="Architecture · FE" />
       </a>
     </td>
   </tr>
 </table>
+
+| 이름 | 담당 영역 | 주요 작업 |
+|---|---|---|
+| 김환희 | 백엔드 업무 로직 및 규칙 엔진 구현 | 장학 · 휴복학 · 열람실 판정과 실행 |
+| 박현준 | 에이전트 엔진 및 승인 게이트 구현 | 툴 연결, 승인 게이트, 채팅 API |
+| 이우영 | NLP 엔진 (하이브리드 검색) 구현 | 학칙 RAG(하이브리드 검색), 개체 연결 |
+| 채두원 | 프로젝트 기획 및 아키텍처 설계 · FE | 프로젝트 설계, LLM 어댑터, 툴 루프 |
 
 ## 🎯 제공 기능
 
