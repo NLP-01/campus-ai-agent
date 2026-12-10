@@ -153,6 +153,28 @@ def test_registration_and_refresh(tmp_path, signing_key):
     assert sum(b"grant_type=refresh_token" in r.content for r in requests) == 1
 
 
+def test_login_accepts_id_token_issued_ahead_of_local_clock(tmp_path, signing_key):
+    # PC 시계가 인증 서버보다 늦으면 방금 발급된 토큰의 iat가 미래로 보인다. 계약은 iat를 검증하지 않는다.
+    sign, jwks = signing_key
+    settings = AdapterSettings(token_file=tmp_path / "auth" / "registry.json")
+    holder = []
+    def handler(request):
+        if request.url.path.endswith("openid-configuration"):
+            return httpx2.Response(200, json=DISCOVERY)
+        if request.url.path.endswith("jwks.json"):
+            return httpx2.Response(200, json=jwks)
+        token = sign(holder[0].nonce, iat=int(time.time()) + 30)
+        return httpx2.Response(200, json={"access_token": "FAKE-ACCESS", "refresh_token": "FAKE-REFRESH",
+            "id_token": token, "token_type": "Bearer", "expires_in": 3600, "scope": " ".join(SCOPES)})
+    async def run():
+        async with httpx2.AsyncClient(transport=httpx2.MockTransport(handler)) as http:
+            auth = ChatGPTAuth(settings, http_client=http)
+            attempt, _ = auth.begin_attempt("default", "http://127.0.0.1:1234/auth/callback")
+            holder.append(attempt)
+            return await auth.finish_login(attempt, {"state": attempt.state, "code": "c", "client_id": "oaiapp_test"})
+    assert asyncio.run(run())["state"] == "READY"
+
+
 @pytest.mark.parametrize("bad", ["state", "issuer", "audience", "nonce", "expired", "signature", "missing-client", "cancel"])
 def test_bad_login_preserves_registration(bad, tmp_path, signing_key):
     sign, jwks = signing_key
