@@ -35,7 +35,7 @@ def _valid_value(value, field):
     return re.search(field["pattern"], value) is not None
 
 
-def _tool(name, description, properties, required, *, approval=False):
+def _tool(name, description, properties, required, *, approval=False, label=None):
     parameters = {
         "type": "object",
         "properties": properties,
@@ -63,43 +63,44 @@ def _tool(name, description, properties, required, *, approval=False):
         "strict": False,
         "parameters": parameters,
     }
-    return schema, ToolDescriptor(name, approval, validate)
+    # label: 채팅창 tool_activity 표시 이름(API_SPEC 5.2). 읽기 툴만 표시된다.
+    return schema, ToolDescriptor(name, approval, validate, activity_label=label)
 
 
 _TOOLS = (
     _tool("get_my_grades",
           "본인의 학기별 성적·평점·이수 학점을 조회한다.",
-          {"term_id": _TERM}, []),
+          {"term_id": _TERM}, [], label="성적 조회"),
     _tool("list_scholarships",
           "장학금 종류와 신청 방법을 조회한다.",
-          {}, []),
+          {}, [], label="장학금 목록 조회"),
     _tool("check_scholarship_eligibility",
           "장학 자격을 판정한다. scholarship_id를 생략하면 16종 전체를 판정한다.",
-          {"scholarship_id": _ID}, []),
+          {"scholarship_id": _ID}, [], label="장학금 자격 확인"),
     _tool("get_my_academic_status",
           "본인의 현재 학적을 조회한다.",
-          {}, []),
+          {}, [], label="학적 조회"),
     _tool("check_academic_application_eligibility",
           "대상 학기의 일반휴학·재휴학 또는 복학 자격을 판정한다.",
-          {"type": _ACADEMIC, "target_term_id": _TERM}, ["type","target_term_id"]),
+          {"type": _ACADEMIC, "target_term_id": _TERM}, ["type","target_term_id"], label="휴·복학 자격 확인"),
     _tool("list_study_rooms",
           "열람실 목록과 운영 현황을 조회한다.",
-          {}, []),
+          {}, [], label="열람실 조회"),
     _tool("get_available_seats",
           "선택한 열람실의 빈 좌석을 조회한다.",
-          {"room_id": _ID, "want_window": _BOOL, "want_outlet": _BOOL}, ["room_id"]),
+          {"room_id": _ID, "want_window": _BOOL, "want_outlet": _BOOL}, ["room_id"], label="빈 좌석 조회"),
     _tool("get_my_courses",
           "본인이 수강한 강의 목록을 조회한다.",
-          {"term_id": _TERM}, []),
+          {"term_id": _TERM}, [], label="수강 강의 조회"),
     _tool("get_my_attendance",
           "강의명이나 별칭(course_query) 또는 확정된 course_id로 본인의 출결을 조회한다.",
-          {"course_query": _TEXT, "course_id": _ID}, []),
+          {"course_query": _TEXT, "course_id": _ID}, [], label="출결 조회"),
     _tool("search_policy",
           "관련 학칙·운영 안내와 인용할 규정 ID 및 조항을 검색한다.",
-          {"query": _TEXT}, ["query"]),
+          {"query": _TEXT}, ["query"], label="학칙 검색"),
     _tool("get_my_applications",
           "본인의 신청·처리 내역과 활성 좌석을 조회한다.",
-          {}, []),
+          {}, [], label="신청 내역 조회"),
     _tool("apply_scholarship",
           "포털 신청형 장학금을 접수한다.",
           {"scholarship_id": _ID}, ["scholarship_id"], approval=True),
