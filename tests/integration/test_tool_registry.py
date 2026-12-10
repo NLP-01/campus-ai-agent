@@ -36,6 +36,18 @@ def registry_with_fixtures(**handlers):
     })
 
 
+def test_read_tools_have_activity_labels_and_writes_do_not(agent_parts):
+    owner, *_ = agent_parts
+
+    catalog = asyncio.run(registry_with_fixtures().snapshot(owner))
+    labels = {tool.name: tool.activity_label for tool in catalog.descriptors}
+    reads = {tool.name for tool in catalog.descriptors if not tool.requires_approval}
+    assert len(reads) == 11
+    assert all(labels[name] for name in reads)
+    assert all(labels[name] is None for name in labels.keys() - reads)
+    assert labels["get_available_seats"] == "빈 좌석 조회"  # API_SPEC 5.2 예시
+
+
 def test_catalog_validates_model_input_and_separates_writes(agent_parts):
     owner, *_ = agent_parts
 
@@ -101,6 +113,9 @@ def test_engine_uses_catalog_prompt_and_read_fixture_before_holding_write(agent_
         held = await engine.submit(owner, "성적 조회하고 193번 자리 신청해 줘")
         assert held.awaiting_approval
         assert reads == [(owner, {"term_id": "2026-2"})]
+        # 실제 레지스트리의 읽기 툴은 채팅창 tool_activity로 표시된다(API_SPEC 5.2).
+        activity = [m for m in held.messages if m.type == "tool_activity"]
+        assert [(m.tool, m.label) for m in activity] == [("get_my_grades", "성적 조회")]
         assert len(model.requests[0].tools) == 16
         assert model.requests[0].instructions.startswith(SYSTEM_PROMPT)
         assert '"current_term_id": "2026-2"' in model.requests[0].instructions
