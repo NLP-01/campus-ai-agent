@@ -40,6 +40,30 @@ function withStatuses(messages: ChatMessage[], statuses: Map<string, DraftStatus
   })
 }
 
+// 화면에 그릴 단위. 연달아 실행된 툴 실행 줄은 한 덩어리로 묶는다(F-05).
+type ChatRow =
+  | { kind: 'message'; message: Exclude<ChatMessage, { type: 'tool_activity' }> }
+  | { kind: 'activity'; labels: string[] }
+
+function toRows(messages: ChatMessage[]): ChatRow[] {
+  const rows: ChatRow[] = []
+  for (const message of messages) {
+    const last = rows[rows.length - 1]
+    if (message.type !== 'tool_activity') rows.push({ kind: 'message', message })
+    else if (last?.kind === 'activity') last.labels.push(message.label)
+    else rows.push({ kind: 'activity', labels: [message.label] })
+  }
+  return rows
+}
+
+// 비스트리밍이라(API_SPEC 5.4) 기다리는 동안 어떤 툴이 도는지는 알 수 없다. 툴 이름 없이 진행 문구만 바꾼다.
+type Pending = 'chat' | 'decide'
+const WAITING_TEXT: Record<Pending, [string, string]> = {
+  chat: ['답변을 준비하고 있어요', '학사 정보를 확인하고 있어요'],
+  decide: ['요청을 처리하고 있어요', '처리 결과를 확인하고 있어요'],
+}
+const WAITING_SWITCH_MS = 4000
+
 // 새로고침 복원용(API_SPEC 5.3). 학생마다 따로 기억한다.
 function storageKey(studentId: number) {
   return `chat_conversation_${studentId}`
@@ -51,9 +75,22 @@ export default function ChatWidget({ studentId }: { studentId: number }) {
   const [conversationId, setConversationId] = useState<string | null>(() => sessionStorage.getItem(key))
   const [messages, setMessages] = useState<ChatMessage[]>([])
   const [draft, setDraft] = useState('')
-  const [busy, setBusy] = useState(false)
+  const [pending, setPending] = useState<Pending | null>(null)
+  const busy = pending !== null
+  // 창을 닫아 둔 사이에 답이 오면 플로팅 버튼에 점을 띄운다.
+  const [unread, setUnread] = useState(false)
+  const openRef = useRef(open)
   const listRef = useRef<HTMLDivElement>(null)
   const inputRef = useRef<HTMLTextAreaElement>(null)
+
+  useEffect(() => {
+    openRef.current = open
+    if (open) setUnread(false)
+  }, [open])
+
+  const arrived = useCallback(() => {
+    if (!openRef.current) setUnread(true)
+  }, [])
 
   const remember = useCallback((id: string | null) => {
     if (id) sessionStorage.setItem(key, id)
@@ -98,7 +135,7 @@ export default function ChatWidget({ studentId }: { studentId: number }) {
     const message = text.trim()
     if (!message || busy) return
     setDraft('')
-    setBusy(true)
+    setPending('chat')
     setMessages((current) => [...current, { type: 'user', role: 'user', text: message }])
     try {
       const response: ChatResponse = await sendChat(message, conversationId)
@@ -114,13 +151,14 @@ export default function ChatWidget({ studentId }: { studentId: number }) {
       const statuses = await cardStatuses(conversationId)
       setMessages((current) => [...withStatuses(current, statuses), notice(errorText(error))])
     } finally {
-      setBusy(false)
+      setPending(null)
+      arrived()
     }
   }
 
   async function decide(actionId: string, confirm: boolean) {
     if (busy) return
-    setBusy(true)
+    setPending('decide')
     try {
       const response = await decideAction(actionId, confirm)
       setMessages((current) => [
@@ -134,7 +172,8 @@ export default function ChatWidget({ studentId }: { studentId: number }) {
       const statuses = await cardStatuses(conversationId)
       setMessages((current) => [...withStatuses(current, statuses), notice(errorText(error))])
     } finally {
-      setBusy(false)
+      setPending(null)
+      arrived()
     }
   }
 
@@ -185,10 +224,10 @@ export default function ChatWidget({ studentId }: { studentId: number }) {
                 </div>
               </div>
             )}
-            {messages.map((message, index) => (
-              <ChatLine key={index} message={message} busy={busy} onDecide={decide} />
-            ))}
-            {busy && <div className="chat-typing" aria-label="답변 준비 중"><span /><span /><span /></div>}
+            {toRows(messages).map((row, index) => row.kind === 'activity'
+              ? <ActivityLines key={index} labels={row.labels} />
+              : <ChatLine key={index} message={row.message} busy={busy} onDecide={decide} />)}
+            {pending && <Waiting pending={pending} />}
           </div>
 
           <form className="chat-input" onSubmit={onSubmit}>
@@ -201,15 +240,41 @@ export default function ChatWidget({ studentId }: { studentId: number }) {
       )}
 
       <button type="button" className={`chat-fab${open ? ' is-open' : ''}`} onClick={() => setOpen((v) => !v)}
-        aria-label={open ? 'AI 학사 도우미 닫기' : 'AI 학사 도우미 열기'} aria-expanded={open}>
+        aria-label={open ? 'AI 학사 도우미 닫기' : unread ? 'AI 학사 도우미 열기 (새 답변)' : 'AI 학사 도우미 열기'}
+        aria-expanded={open}>
         {open ? <span className="chat-fab-close">×</span> : <ChatIcon />}
+        {!open && unread && <span className="chat-fab-dot" aria-hidden="true" />}
       </button>
     </>
   )
 }
 
+// 이번 턴에 실행이 끝난 읽기 툴(API_SPEC 5.2). 응답이 온 뒤에 보이므로 "조회 중"이 아니라 완료로 표시한다.
+function ActivityLines({ labels }: { labels: string[] }) {
+  return (
+    <ul className="chat-activity" aria-label="확인한 정보">
+      {labels.map((label, index) => <li key={index}>{label}</li>)}
+    </ul>
+  )
+}
+
+function Waiting({ pending }: { pending: Pending }) {
+  const [late, setLate] = useState(false)
+  useEffect(() => {
+    const timer = window.setTimeout(() => setLate(true), WAITING_SWITCH_MS)
+    return () => window.clearTimeout(timer)
+  }, [])
+  const text = WAITING_TEXT[pending][late ? 1 : 0]
+  return (
+    <div className="chat-typing" role="status">
+      <span className="chat-typing-dots" aria-hidden="true"><span /><span /><span /></span>
+      <span className="chat-typing-text">{text}</span>
+    </div>
+  )
+}
+
 function ChatLine({ message, busy, onDecide }: {
-  message: ChatMessage
+  message: Exclude<ChatMessage, { type: 'tool_activity' }>
   busy: boolean
   onDecide: (actionId: string, confirm: boolean) => void
 }) {
@@ -218,8 +283,6 @@ function ChatLine({ message, busy, onDecide }: {
       return <div className="chat-bubble is-user">{message.text}</div>
     case 'text':
       return <div className="chat-bubble is-assistant"><MessageText text={message.text} /></div>
-    case 'tool_activity':
-      return <div className="chat-activity">{message.label}</div>
     case 'notice':
       return <div className="chat-notice">{message.text}</div>
     case 'approval_card':
