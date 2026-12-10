@@ -5,6 +5,7 @@ import App from './App'
 import './styles/index.css'
 import './styles/portal.css'
 import './styles/pages.css'
+import './styles/chat.css'
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

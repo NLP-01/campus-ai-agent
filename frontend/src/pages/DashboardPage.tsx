@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Link, useOutletContext } from 'react-router-dom'
 import { getDashboard } from '../api/portal'
+import { useRefreshVersion } from '../api/refresh'
 import type { Dashboard } from '../api/types'
 import { STATUS_LABEL } from '../components/labels'
 import type { PortalOutletContext } from '../components/PortalLayout'
@@ -64,9 +65,11 @@ export default function DashboardPage() {
   const [failed, setFailed] = useState(false)
   const [newsTab, setNewsTab] = useState('학부 공지')
 
+  const refreshVersion = useRefreshVersion()
+
   useEffect(() => {
     getDashboard().then(setData, () => setFailed(true))
-  }, [])
+  }, [refreshVersion])
 
   if (failed) return <p className="page-message">포털 정보를 불러오지 못했습니다.</p>
   if (!data) return <p className="page-message">불러오는 중…</p>

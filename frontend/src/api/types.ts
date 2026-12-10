@@ -248,6 +248,47 @@ export interface MyApplications {
   active_seat: ActiveSeat | null
 }
 
+// ---------------------------------------------------------------- API_SPEC 5~6장 채팅·승인 카드 (F-03)
+
+export type DraftStatus = 'PREPARED' | 'CONFIRMED' | 'CANCELLED' | 'EXPIRED' | 'FAILED' | 'SUPERSEDED'
+
+export interface ApprovalCard {
+  action_id: string
+  action_type: string
+  title: string
+  question: string
+  fields: { label: string; value: string }[]
+  warning: string | null
+  status: DraftStatus
+  expires_at: string
+}
+
+export type ChatMessage =
+  | { type: 'user'; role: 'user'; text: string }
+  | { type: 'text'; role: 'assistant'; text: string }
+  | { type: 'tool_activity'; tool: string; label: string }
+  | { type: 'approval_card'; card: ApprovalCard }
+  | { type: 'notice'; text: string }
+
+export interface ChatResponse {
+  conversation_id: string
+  messages: ChatMessage[]
+  awaiting_approval: boolean
+}
+
+export interface ActionResult {
+  action_id: string
+  status: DraftStatus
+  result?: Record<string, unknown> & { message?: string }
+  error_code?: string
+}
+
+// 6.1 confirm/decline: 채팅 응답 + 처리한 초안 + 다시 불러올 화면 데이터
+export interface DecisionResponse extends ChatResponse {
+  action: ActionResult
+  invalidate: string[]
+}
+
 export interface RoomRef {
   room_id: number
   name: string

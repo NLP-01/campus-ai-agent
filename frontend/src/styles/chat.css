@@ -1,0 +1,389 @@
+/* AI 학사 도우미: 오른쪽 아래 플로팅 버튼과 채팅창 (F-03) */
+
+.chat-fab {
+  position: fixed;
+  right: 28px;
+  bottom: 28px;
+  z-index: 60;
+  width: 60px;
+  height: 60px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  color: #fff;
+  background: linear-gradient(135deg, var(--blue-600), var(--blue-400));
+  box-shadow: 0 8px 20px rgba(48, 72, 160, 0.35);
+  transition: transform 0.15s ease, box-shadow 0.15s ease;
+}
+
+.chat-fab:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 10px 24px rgba(48, 72, 160, 0.45);
+}
+
+.chat-fab svg {
+  width: 28px;
+  height: 28px;
+}
+
+.chat-fab-close {
+  font-size: 32px;
+  line-height: 1;
+}
+
+.chat-panel {
+  position: fixed;
+  right: 28px;
+  bottom: 104px;
+  z-index: 60;
+  width: 400px;
+  height: min(640px, calc(100vh - var(--topbar-h) - 128px));
+  min-height: 360px;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  background: var(--card);
+  border-radius: 16px;
+  box-shadow: 0 16px 40px rgba(31, 43, 58, 0.25);
+  animation: chat-pop 0.16s ease-out;
+}
+
+@keyframes chat-pop {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+}
+
+.chat-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 16px 18px;
+  color: #fff;
+  background: linear-gradient(100deg, var(--blue-600), var(--blue-400));
+}
+
+.chat-header h2 {
+  margin: 0;
+  font-size: 17px;
+  font-weight: 700;
+}
+
+.chat-header p {
+  margin: 4px 0 0;
+  font-size: 12px;
+  opacity: 0.85;
+}
+
+.chat-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.chat-new {
+  padding: 5px 10px;
+  border: 1px solid rgba(255, 255, 255, 0.6);
+  border-radius: 999px;
+  font-size: 12px;
+}
+
+.chat-new:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.15);
+}
+
+.chat-close {
+  width: 28px;
+  height: 28px;
+  font-size: 22px;
+  line-height: 1;
+}
+
+.chat-messages {
+  flex: 1;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 16px;
+  background: #f3f6fa;
+}
+
+.chat-empty {
+  margin: auto 0;
+  text-align: center;
+  color: var(--muted);
+  font-size: 14px;
+}
+
+.chat-examples {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.chat-examples button {
+  padding: 9px 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--card);
+  color: var(--text);
+  font-size: 13px;
+  text-align: left;
+}
+
+.chat-examples button:hover {
+  border-color: var(--blue-400);
+  color: var(--blue-600);
+}
+
+.chat-bubble {
+  max-width: 85%;
+  padding: 10px 13px;
+  border-radius: 14px;
+  font-size: 14px;
+  line-height: 1.55;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.chat-bubble.is-user {
+  align-self: flex-end;
+  color: #fff;
+  background: var(--blue-600);
+  border-bottom-right-radius: 4px;
+}
+
+.chat-bubble.is-assistant {
+  align-self: flex-start;
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-bottom-left-radius: 4px;
+}
+
+.chat-activity {
+  align-self: flex-start;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.chat-activity::before {
+  content: '';
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--blue-400);
+}
+
+.chat-notice {
+  align-self: center;
+  max-width: 90%;
+  padding: 6px 12px;
+  border-radius: 12px;
+  background: #e6ebf2;
+  color: #5b6a80;
+  font-size: 12px;
+  text-align: center;
+}
+
+.chat-typing {
+  align-self: flex-start;
+  display: flex;
+  gap: 4px;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--card);
+}
+
+.chat-typing span {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--muted);
+  animation: chat-dot 1s infinite ease-in-out;
+}
+
+.chat-typing span:nth-child(2) {
+  animation-delay: 0.15s;
+}
+
+.chat-typing span:nth-child(3) {
+  animation-delay: 0.3s;
+}
+
+@keyframes chat-dot {
+  0%,
+  80%,
+  100% {
+    opacity: 0.3;
+  }
+  40% {
+    opacity: 1;
+  }
+}
+
+.chat-input {
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+  padding: 12px;
+  border-top: 1px solid var(--line);
+}
+
+.chat-input textarea {
+  flex: 1;
+  resize: none;
+  padding: 9px 11px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  font: inherit;
+  font-size: 14px;
+  color: var(--text);
+}
+
+.chat-input textarea:focus {
+  outline: none;
+  border-color: var(--blue-600);
+}
+
+.chat-input textarea:disabled {
+  background: #f3f6fa;
+}
+
+.chat-input button {
+  padding: 9px 16px;
+  border-radius: 10px;
+  color: #fff;
+  background: var(--blue-600);
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.chat-input button:disabled,
+.approval-buttons button:disabled,
+.chat-new:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+/* ---------------------------------------------------------------- 승인 카드 */
+
+.approval-card {
+  align-self: stretch;
+  padding: 14px;
+  border: 1px solid #c9d6f5;
+  border-left: 4px solid var(--blue-600);
+  border-radius: 12px;
+  background: var(--card);
+  font-size: 13px;
+}
+
+.approval-card:not(.is-prepared) {
+  border-left-color: #b7c1cf;
+  border-color: var(--line);
+}
+
+.approval-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.approval-title {
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.approval-timer {
+  color: var(--muted);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.approval-status {
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 600;
+  color: #5b6a80;
+  background: #e6ebf2;
+}
+
+.approval-status.is-confirmed {
+  color: #1d7a46;
+  background: #dff3e7;
+}
+
+.approval-status.is-failed {
+  color: #b42318;
+  background: #fde4e1;
+}
+
+.approval-question {
+  margin: 8px 0 10px;
+  font-size: 14px;
+}
+
+.approval-fields {
+  margin: 0;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: #f5f7fb;
+}
+
+.approval-fields div {
+  display: flex;
+  gap: 10px;
+  padding: 3px 0;
+}
+
+.approval-fields dt {
+  flex: 0 0 72px;
+  color: var(--muted);
+}
+
+.approval-fields dd {
+  margin: 0;
+  font-weight: 600;
+}
+
+.approval-warning {
+  margin: 10px 0 0;
+  padding: 8px 10px;
+  border-radius: 8px;
+  color: #7a5200;
+  background: #fff4d6;
+  line-height: 1.5;
+}
+
+.approval-buttons {
+  display: flex;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.approval-buttons button {
+  flex: 1;
+  padding: 8px 0;
+  border-radius: 8px;
+  font-weight: 600;
+}
+
+.approval-yes {
+  color: #fff;
+  background: var(--blue-600);
+}
+
+.approval-no {
+  color: var(--text);
+  border: 1px solid var(--line);
+  background: var(--card);
+}
