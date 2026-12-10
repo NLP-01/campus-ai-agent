@@ -119,21 +119,6 @@ a {
   font-size: 14px;
 }
 
-.chat-button {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 7px 14px;
-  border-radius: 999px;
-  color: #fff;
-  background: linear-gradient(90deg, var(--blue-600), var(--blue-400));
-  font-weight: 600;
-}
-
-.chat-button.is-active {
-  box-shadow: 0 0 0 3px rgba(79, 99, 224, 0.25);
-}
-
 .logout-button {
   color: var(--muted);
   font-size: 13px;
@@ -512,22 +497,6 @@ a {
 
 .card-schedule .dated-date {
   color: #d9ebff;
-}
-
-.placeholder {
-  margin: 40px 48px;
-  padding: 40px;
-  background: var(--card);
-  border-radius: 12px;
-}
-
-.placeholder h1 {
-  margin-top: 0;
-  font-weight: 500;
-}
-
-.placeholder p {
-  color: var(--muted);
 }
 
 /* ---------------------------------------------------------------- login */

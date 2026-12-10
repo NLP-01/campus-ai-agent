@@ -1,9 +1,0 @@
-// 아직 만들지 않은 화면의 자리. 채팅은 F-03에서 채운다.
-export default function PlaceholderPage({ title, backlog }: { title: string; backlog: string }) {
-  return (
-    <section className="placeholder">
-      <h1>{title}</h1>
-      <p>이 화면은 {backlog}에서 만듭니다.</p>
-    </section>
-  )
-}

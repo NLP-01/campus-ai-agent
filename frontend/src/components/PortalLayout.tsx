@@ -1,7 +1,8 @@
 import { useCallback, useState } from 'react'
 import { Link, Navigate, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import Brand from './Brand'
-import { ChatIcon, MenuIcon } from './icons'
+import ChatWidget from './ChatWidget'
+import { MenuIcon } from './icons'
 import { findMenuTrail } from './menu'
 import { useSession } from './session'
 import Sidebar from './Sidebar'
@@ -22,7 +23,7 @@ export default function PortalLayout() {
 
   if (!student) return <Navigate to="/login" replace />
 
-  const trail = pathname === '/' ? ['포털 메인'] : pathname === '/chat' ? ['AI 학사 도우미'] : findMenuTrail(pathname)
+  const trail = pathname === '/' ? ['포털 메인'] : findMenuTrail(pathname)
 
   async function handleSignOut() {
     await signOut()
@@ -40,9 +41,6 @@ export default function PortalLayout() {
           ))}
         </div>
         <div className="topbar-actions">
-          <Link to="/chat" className={`chat-button${pathname === '/chat' ? ' is-active' : ''}`} title="AI 학사 도우미">
-            <ChatIcon /><span>AI 도우미</span>
-          </Link>
           <span className="greeting">{student.name} 님 안녕하세요!</span>
           <button type="button" className="logout-button" onClick={handleSignOut}>로그아웃</button>
         </div>
@@ -51,6 +49,7 @@ export default function PortalLayout() {
       <main className="portal-main">
         <Outlet context={{ onUnsupported } satisfies PortalOutletContext} />
       </main>
+      <ChatWidget key={student.student_id} studentId={student.student_id} />
       {unsupportedOpen && <UnsupportedModal onClose={closeUnsupported} />}
     </div>
   )

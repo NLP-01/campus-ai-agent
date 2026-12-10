@@ -33,7 +33,7 @@ export default function ScholarshipApplyPage() {
         {tab === '장학 신청' ? (
           <div className="apply-layout">
             <div>
-              <p className="help">포털에서 신청하는 장학금입니다. 신청은 오른쪽 위 <strong>AI 도우미</strong>에서 할 수 있습니다.</p>
+              <p className="help">포털에서 신청하는 장학금입니다. 신청은 오른쪽 아래 <strong>AI 도우미</strong>에서 할 수 있습니다.</p>
               <table className="data-table">
                 <thead><tr><th>장학금명</th><th>대상 학기</th><th>신청 기간</th><th>신청 상태</th></tr></thead>
                 <tbody>

@@ -8,7 +8,6 @@ import AdminPage from './pages/AdminPage'
 import AttendancePage from './pages/AttendancePage'
 import CoursesPage from './pages/CoursesPage'
 import LoginPage from './pages/LoginPage'
-import PlaceholderPage from './pages/PlaceholderPage'
 import ScholarshipApplyPage from './pages/ScholarshipApplyPage'
 import ScholarshipsPage from './pages/ScholarshipsPage'
 import SeatsPage from './pages/SeatsPage'
@@ -21,7 +20,6 @@ export default function App() {
         <Route path="/admin" element={<AdminPage />} />
         <Route element={<PortalLayout />}>
           <Route index element={<DashboardPage />} />
-          <Route path="/chat" element={<PlaceholderPage title="AI 학사 도우미" backlog="F-03" />} />
           <Route path="/grades" element={<GradesPage />} />
           <Route path="/courses" element={<CoursesPage />} />
           <Route path="/attendance" element={<AttendancePage />} />
