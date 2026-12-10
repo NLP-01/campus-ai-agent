@@ -28,28 +28,28 @@ NLP 기말 팀 프로젝트입니다. 가상 대학교 포털에 **AI 학사 도
     <td align="center" width="160px">
       <a href="https://github.com/hwanhee123">
         <img src="https://github.com/hwanhee123.png" width="80" alt="hwanhee123" /><br />
-        <strong>김환희</strong><br />
+        <strong>hwanhee123</strong><br />
         <img src="https://img.shields.io/badge/Backend-2E8B57?style=flat&amp;logoColor=white" alt="Backend" />
       </a>
     </td>
     <td align="center" width="160px">
       <a href="https://github.com/Firebear518">
         <img src="https://github.com/Firebear518.png" width="80" alt="Firebear518" /><br />
-        <strong>박현준</strong><br />
+        <strong>Firebear518</strong><br />
         <img src="https://img.shields.io/badge/Agent%20Engine-6A5ACD?style=flat&amp;logoColor=white" alt="Agent Engine" />
       </a>
     </td>
     <td align="center" width="160px">
       <a href="https://github.com/ggj0228">
         <img src="https://github.com/ggj0228.png" width="80" alt="ggj0228" /><br />
-        <strong>이우영</strong><br />
+        <strong>ggj0228</strong><br />
         <img src="https://img.shields.io/badge/NLP%20Engine-FF9D00?style=flat&amp;logoColor=white" alt="NLP Engine" />
       </a>
     </td>
     <td align="center" width="160px">
       <a href="https://github.com/endnjs09">
         <img src="https://github.com/endnjs09.png" width="80" alt="endnjs09" /><br />
-        <strong>채두원</strong><br />
+        <strong>endnjs09</strong><br />
         <img src="https://img.shields.io/badge/Architecture%20%C2%B7%20FE-3178C6?style=flat&amp;logoColor=white" alt="Architecture · FE" />
       </a>
     </td>
