@@ -37,7 +37,8 @@ def service_context(request: Request, student_id: int = Depends(current_student_
 
 def session_owner(request: Request) -> SessionOwner:
     """The chat engine's owner for this login session (P-02). Raises UNAUTHENTICATED when logged out."""
-    return SessionOwner(request.session[SESSION_KEY], current_student_id(request))
+    student_id = current_student_id(request)
+    return SessionOwner(request.session[SESSION_KEY], student_id)
 
 
 async def _end_session(request: Request) -> None:

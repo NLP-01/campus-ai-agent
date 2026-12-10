@@ -3,6 +3,7 @@ import json
 from uuid import uuid4
 
 from sqlalchemy import text
+from sqlalchemy.exc import IntegrityError
 
 from backend import rules
 from backend.rules.academic import first_failure
@@ -10,7 +11,7 @@ from backend.rules.scholarship import apply_failure
 from backend.services import applications, scholarships, seats
 from backend.services.contracts import ServiceError
 from backend.services.demo_settings import create_service_context
-from .conversation import BoundaryError, Held, Rejected, ToolResult, check_owner, nonempty
+from .conversation import BoundaryError, Held, Rejected, ToolResult, TrustedDecision, check_owner, nonempty
 from .tool_registry import _CATALOG
 
 
@@ -104,6 +105,7 @@ class ApprovalGate:
         params = {"student_id": owner.student_id, "cid": conversation_id, "call_id": call["call_id"]}
         try:
             with self.engine.begin() as conn:
+                _expire(conn, owner.student_id)
                 existing = conn.execute(text("SELECT * FROM action_drafts WHERE conversation_id=:cid"
                                              " AND call_id=:call_id"), params).one_or_none()
                 if existing is not None:
@@ -118,7 +120,10 @@ class ApprovalGate:
                         return Rejected(ToolResult({"error": {"code": "ONE_APPROVAL_AT_A_TIME",
                                                   "message": "먼저 대기 중인 승인을 처리해 주세요."}}, "ONE_APPROVAL_AT_A_TIME"))
                     action, preview = _preview(conn, ctx, name, args)
-                    payload = json.dumps({"tool": name, "arguments": args, "preview": preview}, ensure_ascii=False)
+                    saved = {"tool": name, "arguments": args, "preview": preview, "turn_id": turn_id}
+                    if name == "release_seat":
+                        saved["assignment_id"] = _active_assignment(conn, owner.student_id)
+                    payload = json.dumps(saved, ensure_ascii=False)
                     row = conn.execute(text("INSERT INTO action_drafts (action_id,student_id,conversation_id,call_id,"
                                             "action_type,payload_json,expires_at) VALUES (:id,:student_id,:cid,:call_id,"
                                             ":action,:payload,datetime('now','+5 minutes')) RETURNING *"),
@@ -129,10 +134,146 @@ class ApprovalGate:
 
     async def presentation(self, owner, conversation_id, action_id):
         check_owner(owner)
-        with self.engine.connect() as conn:
+        with self.engine.begin() as conn:
+            _expire(conn, owner.student_id)
             row = conn.execute(text("SELECT * FROM action_drafts WHERE action_id=:id AND student_id=:student"
                                     " AND conversation_id=:cid"),
                                {"id": action_id, "student": owner.student_id, "cid": conversation_id}).one_or_none()
             if row is None:
                 raise BoundaryError("NOT_FOUND")
             return _card(row)
+
+
+    def lookup(self, owner, action_id):
+        check_owner(owner)
+        with self.engine.begin() as conn:
+            _expire(conn, owner.student_id)
+            return _owned(conn, owner, action_id)
+
+    async def supersede(self, owner, conversation_id, call_id, action_id=None):
+        check_owner(owner)
+        with self.engine.begin() as conn:
+            _expire(conn, owner.student_id)
+            row = conn.execute(text("SELECT * FROM action_drafts WHERE student_id=:sid AND conversation_id=:cid"
+                                    " AND call_id=:call"), {"sid": owner.student_id, "cid": conversation_id,
+                                                           "call": call_id}).one_or_none()
+            if row is None or (action_id is not None and row.action_id != action_id):
+                raise BoundaryError("NOT_FOUND")
+            if row.status == "PREPARED":
+                _finish_draft(conn, row.action_id, "SUPERSEDED")
+                row = _owned(conn, owner, row.action_id)
+            return _decision(owner, row)
+
+    async def resolve(self, owner, conversation_id, action_id):
+        row = self.lookup(owner, action_id)
+        if row.conversation_id != conversation_id:
+            raise BoundaryError("NOT_FOUND")
+        if row.status == "PREPARED":
+            turn = json.loads(row.payload_json)["turn_id"]
+            return Held(owner, conversation_id, turn, row.call_id, action_id, _card(row))
+        return _decision(owner, row)
+
+    async def decide(self, owner, conversation_id, action_id, *, confirm):
+        check_owner(owner)
+        executed = False
+        try:
+            with self.engine.begin() as conn:
+                _expire(conn, owner.student_id)
+                row = _owned(conn, owner, action_id)
+                if row.conversation_id != conversation_id:
+                    raise BoundaryError("NOT_FOUND")
+                if row.status == "PREPARED":
+                    if confirm:
+                        self._execute(conn, owner, row)
+                        executed = True
+                    else:
+                        _finish_draft(conn, action_id, "CANCELLED")
+        except (ServiceError, IntegrityError) as exc:
+            # The failed business transaction has rolled back before this transaction starts.
+            error = exc.error if isinstance(exc, ServiceError) else {"code": "VERIFY_FAILED"}
+            with self.engine.begin() as conn:
+                _finish_draft(conn, action_id, "FAILED", error=error["code"])
+
+        with self.engine.begin() as conn:
+            row = _owned(conn, owner, action_id)
+            if executed and not _verified_record(conn, row, json.loads(row.payload_json)["result"]):
+                conn.execute(text("UPDATE action_drafts SET status='FAILED',error_code='VERIFY_FAILED'"
+                                  " WHERE action_id=:id AND status='CONFIRMED'"), {"id": action_id})
+                row = _owned(conn, owner, action_id)
+            return _decision(owner, row)
+
+    def _execute(self, conn, owner, row):
+        saved = json.loads(row.payload_json)
+        tool, args = saved["tool"], saved["arguments"]
+        ctx = create_service_context(owner.student_id, root=self.root)
+        action, preview = _preview(conn, ctx, tool, args)
+        if (action != row.action_type or preview != saved["preview"]
+                or tool == "release_seat" and _active_assignment(conn, owner.student_id) != saved.get("assignment_id")):
+            raise ServiceError({"code": "DRAFT_NOT_PENDING", "message": "승인 대상이 변경되었습니다."})
+        result = WRITE_SERVICES[tool](conn, ctx, **args)
+        record = _verified_record(conn, row, result)
+        if record is None:
+            raise ServiceError({"code": "VERIFY_FAILED", "message": "처리 결과를 확인할 수 없습니다."})
+        saved["result"] = result
+        saved["verified_record"] = record
+        conn.execute(text("UPDATE action_drafts SET status='CONFIRMED', decided_at=CURRENT_TIMESTAMP,"
+                          " result_entity_id=:entity, payload_json=:payload WHERE action_id=:id"),
+                     {"entity": result["id"], "payload": json.dumps(saved, ensure_ascii=False), "id": row.action_id})
+
+
+def _active_assignment(conn, student_id):
+    return conn.execute(text("SELECT assignment_id FROM seat_assignments WHERE student_id=:id AND released_at IS NULL"),
+                        {"id": student_id}).scalar_one_or_none()
+
+
+def _expire(conn, student_id):
+    conn.execute(text("UPDATE action_drafts SET status='EXPIRED',decided_at=CURRENT_TIMESTAMP"
+                      " WHERE student_id=:id AND status='PREPARED' AND datetime(expires_at)<=CURRENT_TIMESTAMP"),
+                 {"id": student_id})
+
+
+def _owned(conn, owner, action_id):
+    row = conn.execute(text("SELECT * FROM action_drafts WHERE action_id=:id AND student_id=:student"),
+                       {"id": action_id, "student": owner.student_id}).one_or_none()
+    if row is None:
+        raise BoundaryError("NOT_FOUND")
+    return row
+
+
+def _finish_draft(conn, action_id, status, error=None):
+    conn.execute(text("UPDATE action_drafts SET status=:status,decided_at=CURRENT_TIMESTAMP,error_code=:error"
+                      " WHERE action_id=:id AND status='PREPARED'"), {"id": action_id, "status": status, "error": error})
+
+
+def _verified_record(conn, row, result):
+    params = {"sid": row.student_id, "id": result["id"]}
+    if row.action_type in ("ASSIGN_SEAT", "RELEASE_SEAT"):
+        current = conn.execute(text("SELECT assignment_id,seat_id,assigned_at,released_at FROM seat_assignments"
+                                    " WHERE student_id=:sid AND assignment_id=:id"), params).one_or_none()
+        if current is None:
+            return None
+        if row.action_type == "RELEASE_SEAT":
+            valid = current.released_at is not None
+        else:
+            valid = current.seat_id == json.loads(row.payload_json)["arguments"]["seat_id"] and current.released_at is None
+        return dict(current._mapping) if valid else None
+    table = "scholarship_applications" if "SCHOLARSHIP" in row.action_type else "academic_applications"
+    status = conn.execute(text(f"SELECT status FROM {table} WHERE student_id=:sid AND application_id=:id"),
+                          params).scalar_one_or_none()
+    return {"application_id": result["id"], "status": status} if status == result["status"] else None
+
+
+def _decision(owner, row):
+    saved = json.loads(row.payload_json)
+    action = {"action_id": row.action_id, "status": row.status}
+    if row.status == "CONFIRMED":
+        action["result"] = saved["result"]
+        output = ToolResult({"status": "SUCCESS", "result": saved["result"], "record": saved["verified_record"]})
+    else:
+        code = {"CANCELLED": "USER_DECLINED", "SUPERSEDED": "USER_SUPERSEDED",
+                "EXPIRED": "DRAFT_EXPIRED", "FAILED": row.error_code}[row.status]
+        if row.status == "FAILED":
+            action["error_code"] = code
+        output = ToolResult({"status": row.status, "error": {"code": code}}, code)
+    return TrustedDecision(owner, row.conversation_id, saved["turn_id"], row.call_id, row.action_id,
+                           row.status, output, action)
