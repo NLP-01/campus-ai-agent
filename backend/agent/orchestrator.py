@@ -30,6 +30,9 @@ NOTICES = {
     "invalid": "요청한 도구 또는 인자를 확인해 주세요.",
 }
 
+# log_dir을 넘기지 않은 엔진의 기록 위치. 서버는 root/logs를 직접 넘기고, 테스트는 이 값을 임시 폴더로 바꾼다.
+DEFAULT_LOG_DIR = Path(__file__).resolve().parents[2] / "logs"
+
 
 def _control(code=None, *, unknown=False):
     payload = {"error": {"message": NOTICES["error"] if code is None else NOTICES["invalid"]}}
@@ -68,7 +71,7 @@ class AgentEngine:
         self.model, self.tools, self.context, self.approval = model, tools, context, approval
         self.store = store if store is not None else ConversationStore()
 
-        self.log_dir = Path(log_dir) if log_dir is not None else Path(__file__).resolve().parents[2] / "logs"
+        self.log_dir = Path(log_dir) if log_dir is not None else DEFAULT_LOG_DIR
 
     def _audit(self, record, event, **fields):
         now = datetime.now().astimezone()

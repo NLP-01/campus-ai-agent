@@ -10,11 +10,13 @@ import jwt
 from cryptography.hazmat.primitives.asymmetric import rsa
 
 from backend.agent import llm_client
+from backend.agent import orchestrator
 
 
 @pytest.fixture(autouse=True)
 def isolated_environment(monkeypatch, tmp_path):
     monkeypatch.setattr(llm_client, "PROJECT_ROOT", tmp_path)
+    monkeypatch.setattr(orchestrator, "DEFAULT_LOG_DIR", tmp_path / "logs")
     for key in ("LLM_BACKEND", "LLM_MODEL", "CHATGPT_TOKEN_FILE", "CHATGPT_PROFILE", "OPENAI_API_KEY"):
         monkeypatch.delenv(key, raising=False)
     original_connect = socket.socket.connect

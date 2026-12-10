@@ -136,3 +136,16 @@ def test_retry_reuses_request_and_logs_only_metadata(agent_parts, tmp_path):
     entries = [json.loads(line) for line in content.splitlines()]
     assert [row["event"] for row in entries] == ["tool_call", "tool_result", "model_retry"]
     assert all(row["conversation_id"] == answer.conversation_id for row in entries)
+
+
+def test_engine_without_log_dir_writes_to_test_folder_not_repository(agent_parts, tmp_path):
+    # conftest가 기본 로그 위치를 임시 폴더로 바꿔, 테스트가 시연용 logs/에 기록하지 않는다.
+    from pathlib import Path
+    from backend.agent import orchestrator
+    owner, model, tools, _, context = agent_parts
+    model.replies.extend([result(call()), result(message())])
+    engine = AgentEngine(model, tools, context)
+    asyncio.run(engine.submit(owner, "조회"))
+    assert engine.log_dir == tmp_path / "logs"
+    assert list((tmp_path / "logs").glob("agent-????????.jsonl"))
+    assert engine.log_dir != Path(orchestrator.__file__).resolve().parents[2] / "logs"
