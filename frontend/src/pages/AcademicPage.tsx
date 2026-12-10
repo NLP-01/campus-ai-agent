@@ -44,7 +44,7 @@ export default function AcademicPage({ type }: { type: Kind }) {
               {eligibility.leave_kind && ` · ${LEAVE_KIND_LABEL[eligibility.leave_kind]}`}
             </p>
             <CheckTable checks={eligibility.checks} />
-            <p className="help">신청은 오른쪽 위 <strong>AI 도우미</strong>에서 할 수 있습니다.</p>
+            <p className="help">신청은 오른쪽 아래 <strong>AI 도우미</strong>에서 할 수 있습니다.</p>
           </>
         )}
       </section>

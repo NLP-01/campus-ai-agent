@@ -5,6 +5,7 @@ import { requestRefresh } from '../api/refresh'
 import type { ChatMessage, ChatResponse, DraftStatus } from '../api/types'
 import ApprovalCard from './ApprovalCard'
 import { ChatIcon } from './icons'
+import MessageText from './MessageText'
 
 // 오른쪽 아래에 떠 있는 AI 도우미 버튼과 채팅창(F-03, API_SPEC 5~6장).
 // PortalLayout에 한 번만 붙어 있어 메뉴 화면을 옮겨 다녀도 대화가 이어진다.
@@ -216,7 +217,7 @@ function ChatLine({ message, busy, onDecide }: {
     case 'user':
       return <div className="chat-bubble is-user">{message.text}</div>
     case 'text':
-      return <div className="chat-bubble is-assistant">{message.text}</div>
+      return <div className="chat-bubble is-assistant"><MessageText text={message.text} /></div>
     case 'tool_activity':
       return <div className="chat-activity">{message.label}</div>
     case 'notice':

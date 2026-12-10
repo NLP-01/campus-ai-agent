@@ -162,6 +162,30 @@
   background: var(--card);
   border: 1px solid var(--line);
   border-bottom-left-radius: 4px;
+  white-space: normal;
+}
+
+.chat-bubble.is-assistant p,
+.chat-bubble.is-assistant ul,
+.chat-bubble.is-assistant ol {
+  margin: 0;
+}
+
+.chat-bubble.is-assistant > * + * {
+  margin-top: 8px;
+}
+
+.chat-bubble.is-assistant ul,
+.chat-bubble.is-assistant ol {
+  padding-left: 18px;
+}
+
+.chat-bubble.is-assistant li + li {
+  margin-top: 2px;
+}
+
+.chat-md-heading {
+  font-weight: 700;
 }
 
 .chat-activity {

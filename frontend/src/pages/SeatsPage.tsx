@@ -32,7 +32,7 @@ export default function SeatsPage() {
         <h2 className="card-title">내 좌석</h2>
         {data.seat
           ? <p><strong>{data.seat.room_name} {data.seat.seat_no}번</strong> <span className="history-meta">발급 {formatDateTime(data.seat.assigned_at)}</span></p>
-          : <p className="empty">이용 중인 좌석이 없습니다. 좌석 발급은 오른쪽 위 AI 도우미에서 할 수 있습니다.</p>}
+          : <p className="empty">이용 중인 좌석이 없습니다. 좌석 발급은 오른쪽 아래 AI 도우미에서 할 수 있습니다.</p>}
       </section>
       {room ? <SeatMap room={room} onBack={() => setRoomId(null)} /> : (
         <div className="room-grid">
