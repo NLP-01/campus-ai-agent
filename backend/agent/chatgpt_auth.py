@@ -401,8 +401,10 @@ class ChatGPTAuth:
             if len(matches) != 1:
                 raise LLMError("AUTH_REQUIRED")
             key = jwt.PyJWK.from_dict(matches[0], algorithm="RS256").key
+            # 계약(contracts/auth-cli.md 8단계)은 서명·issuer·audience·exp만 검증한다. PyJWT 기본 iat 검사는
+            # PC 시계가 몇 초만 늦어도 방금 발급된 토큰을 거부하므로 끈다. exp 검사는 그대로다.
             claims = jwt.decode(token, key, algorithms=["RS256"], issuer=ISSUER, audience=client_id,
-                                options={"require": ["exp", "iss", "aud", "sub"]})
+                                options={"require": ["exp", "iss", "aud", "sub"], "verify_iat": False})
             if not isinstance(claims["sub"], str) or not claims["sub"]:
                 raise LLMError("AUTH_REQUIRED")
             if nonce is not None and not secrets.compare_digest(str(claims.get("nonce", "")), nonce):
